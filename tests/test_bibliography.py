@@ -119,6 +119,14 @@ class BibliographyTests(unittest.TestCase):
         write_publications(self.data,[row])
         stored=next(publications(self.data))
         self.assertEqual(list(stored),["id","t","y","a","doi","o","tr"])
+    def test_reject_noncanonical_stored_records(self):
+        self.import_rows([self.row()])
+        path=dataset_paths(self.data,"publications")[0]
+        row=next(publications(self.data))
+        for bad in (dict(row,q="legacy search"), dict(reversed(list(row.items()))), dict(row,t="A\n title")):
+            path.write_text(compact(bad)+"\n")
+            with self.assertRaises(ValueError):validate(self.data)
+
     def test_title_normalization(self):
         title="Power-Efficient <inline-formula> \n <tex-math notation=\"LaTeX\">$W$ </tex-math>\n </inline-formula>-Band"
         self.assertEqual(clean_title(title),"Power-Efficient $W$-Band")
