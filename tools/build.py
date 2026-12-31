@@ -118,10 +118,8 @@ def provider_links(row):
         return any(host == h or host.endswith("." + h) for h in intermediaries)
     direct = any(not indirect(url) for url in links)
     rendered = []
-    suppressed = []
     for url, (label, providers) in links.items():
         if direct and indirect(url):
-            suppressed.append(url)
             for provider in providers:
                 represented.discard(provider)
             # Do not lose the provider-qualified searchable identifier.
@@ -133,7 +131,13 @@ def provider_links(row):
         if providers:
             label = ("DOI (" + ", ".join(providers) + ")") if label == "DOI" else ", ".join(providers)
         rendered.append(f'<a{attr("href",url)}>{escape(label)}</a>')
-    return " · ".join(rendered), " · ".join(label for label in sources if label not in represented), unique_list([*[source for source in row.get("s",[]) if source not in covered_ids], *suppressed])
+    # When a real publication link is available, the bibliographic provider
+    # list is provenance, not another destination or display column. Preserve
+    # it in JSONL, not as duplicated hidden HTML.
+    remaining = [] if direct else [source for source in row.get("s",[]) if source not in covered_ids]
+    unlinked = [] if direct else [label for label in sources if label not in represented]
+    return " · ".join(rendered), " · ".join(unlinked), remaining
+
 
 
 def render_row(row, block, permalink_base=""):
@@ -150,18 +154,16 @@ def render_row(row, block, permalink_base=""):
         src += f'<small>{escape(row["j"])}</small>'
     # DOI and linked source identifiers are already in real anchor hrefs.
     # Preserve otherwise undisplayed identifiers, subjects and alternate titles.
-    extras = unique_list([*row.get("alt", []), *row.get("kw", []), *row.get("msc", []), *remaining_ids, row.get("k", "")])
+    extras = unique_list([*row.get("alt", []), *row.get("kw", []), *row.get("msc", []), *remaining_ids])
     extra = " ".join(x for x in extras if x not in {title, original, row.get("j")})
     attributes = attr("id", rid)
-    if not title:
-        attributes += attr("data-missing-en", "1")
     if langs:
         attributes += attr("data-l", " ".join(langs))
     if extra:
         attributes += attr("data-k", extra)
     if block:
         attributes += attr("data-b", block)
-    english = escape(title) if title else '<small class="missing">Translation pending</small>'
+    english = escape(title)
     if translation.lower().startswith("ai translation"):
         english += '<small>AI translation</small>'
     # The HTML standard permits omission of td end tags when followed by a td
@@ -184,7 +186,7 @@ def page_parts(template, count, languages, canonical, all_count, recent):
              "Open All publications to search the complete collection, including undated records." if recent else
              f"The complete collection of {all_count:,} records, including undated entries. Search the entire table here.")
     replacements = {
-        "{{COUNT}}":f"{count:,}", "{{BASE_URL}}":escape(canonical,quote=True),
+        "{{COUNT}}":f"{count:,}", "{{TOTAL}}":str(count), "{{BASE_URL}}":escape(canonical,quote=True),
         "{{LANGUAGES}}":options(languages),
         "{{PAGE_TITLE}}":page_title, "{{NAVIGATION}}":navigation, "{{SCOPE}}":scope,
     }

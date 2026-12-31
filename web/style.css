@@ -42,3 +42,6 @@ footer { margin-top: 1.5rem; font-size: .86rem; max-width: 110ch; }
 .sort-heading::after { content: " ↕"; color: var(--muted); font-size: .85em; }
 th[aria-sort="ascending"] .sort-heading::after { content: " ↑"; color: var(--link); }
 th[aria-sort="descending"] .sort-heading::after { content: " ↓"; color: var(--link); }
+
+#publications tbody tr[id]:not(.abstract-detail) td:first-child:empty::after { content: "Translation pending"; color: var(--muted); font-size: .78rem; }
+.sort-heading:disabled { cursor: default; opacity: .8; }

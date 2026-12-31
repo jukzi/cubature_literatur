@@ -5,41 +5,45 @@
   const fields = ["q", "from", "to", "lang"].map(id => document.getElementById(id));
   const [query, from, to, language] = fields;
   const count = document.getElementById("count");
-  const rows = table.querySelectorAll("tbody tr[id]");
-  const total = rows.length;
+  const tbody = table.tBodies[0];
+  const rows = [];
+  let loading = document.readyState === "loading" && typeof MutationObserver !== "undefined";
+  const expected = Number(count.dataset.total) || 0;
+  let visibleCount = 0, filtering = false;
   const initial = new URLSearchParams(location.search);
   for (const field of fields) if (initial.has(field.id)) field.value = initial.get(field.id);
   form.hidden = false;
-  const abstractRows = table.querySelectorAll("tr[data-b]");
-  if (abstractRows.length) {
-    const heading = document.createElement("th");
-    heading.scope = "col";
-    heading.textContent = "Abstract";
-    table.tHead.rows[0].append(heading);
-    for (const row of abstractRows) {
-      const cell = row.insertCell();
-      const link = document.createElement("a");
-      link.href = `#abstract-${row.id}`;
-      link.className = "abstract-link";
-      link.dataset.block = row.dataset.b;
-      link.dataset.id = row.id;
-      link.textContent = "Show";
-      link.setAttribute("aria-expanded", "false");
-      cell.append(link);
-    }
+  // The parser runs this short script before the first publication row.
+  // Therefore the search form is usable while the remaining HTML streams in.
+  const abstractHeading = document.createElement("th");
+  abstractHeading.scope = "col";
+  abstractHeading.textContent = "Abstract";
+  table.tHead.rows[0].append(abstractHeading);
+  function addAbstractLink(row) {
+    if (!row.dataset.b) return;
+    const cell = row.insertCell();
+    const link = document.createElement("a");
+    link.href = `#abstract-${row.id}`;
+    link.className = "abstract-link";
+    link.dataset.block = row.dataset.b;
+    link.dataset.id = row.id;
+    link.textContent = "Show";
+    link.setAttribute("aria-expanded", "false");
+    cell.append(link);
   }
   // Sort the existing DOM, preserving filters, links and opened abstracts.
   const collator = new Intl.Collator("en", {numeric: true, sensitivity: "base"});
   const headings = [...table.tHead.rows[0].children];
-  const tbody = table.tBodies[0];
   let sortColumn = -1, sortAscending = true;
   headings.forEach((heading, column) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "sort-heading";
+    button.disabled = loading;
     button.textContent = heading.textContent;
     heading.replaceChildren(button);
     button.addEventListener("click", () => {
+      if (loading) return;
       sortAscending = sortColumn === column ? !sortAscending : column !== 1;
       sortColumn = column;
       headings.forEach((h, i) => h.setAttribute("aria-sort",
@@ -48,7 +52,6 @@
         const cell = row.cells[column];
         let key = cell?.textContent.trim() || "";
         if (column === 1) key = Number(row.cells[1].textContent) || "";
-        if (column === 0 && row.dataset.missingEn === "1") key = "";
         if (column === 5) key = row.dataset.b ? "1" : "";
         const next = row.nextElementSibling;
         return {row, index, key, detail: next?.classList.contains("abstract-detail") ? next : null};
@@ -111,10 +114,37 @@
     }
     return true;
   }
+  function state() {
+    return {tokens: fold(query.value.trim()).split(/\s+/).filter(Boolean),
+      lo: Number(from.value), hi: Number(to.value), lang: language.value};
+  }
+  function apply(row, criteria) {
+    const {tokens,lo,hi,lang} = criteria;
+    const show = matches(row, tokens, lo, hi, lang);
+    if (row.hidden === show) row.hidden = !show;
+    const detail = row.nextElementSibling;
+    if (detail && detail.classList.contains("abstract-detail")) {
+      detail.hidden = !show || detail.dataset.open !== "yes";
+    }
+    return show;
+  }
+  function updateCount() {
+    const n = rows.length.toLocaleString("en-US");
+    count.textContent = loading
+      ? `${visibleCount.toLocaleString("en-US")} of ${n} loaded · Loading ${expected ? expected.toLocaleString("en-US") : "more"} publications…`
+      : `${visibleCount.toLocaleString("en-US")} of ${n} publications`;
+  }
+  const registered = new WeakSet();
+  function register(row, criteria) {
+    if (registered.has(row) || row.cells.length < 5) return;
+    registered.add(row);
+    rows.push(row);
+    addAbstractLink(row);
+    if (apply(row,criteria) && !filtering) visibleCount++;
+  }
   function run(updateURL = true) {
     const mine = ++generation;
-    const tokens = fold(query.value.trim()).split(/\s+/).filter(Boolean);
-    const lo = Number(from.value), hi = Number(to.value), lang = language.value;
+    const criteria = state();
     if (updateURL) {
       const url = new URL(location.href);
       for (const field of fields) {
@@ -124,34 +154,66 @@
       history.replaceState(null, "", url);
     }
     let index = 0, visible = 0;
+    filtering = true;
     count.textContent = "Filtering…";
     function step() {
       if (mine !== generation) return;
-      const end = Math.min(index + 1200, total);
-      for (; index < end; index++) {
-        const row = rows[index];
-        const show = matches(row, tokens, lo, hi, lang);
-        if (row.hidden === show) row.hidden = !show;
-        const detail = row.nextElementSibling;
-        if (detail && detail.classList.contains("abstract-detail")) {
-          detail.hidden = !show || detail.dataset.open !== "yes";
-        }
-        if (show) visible++;
+      const end = Math.min(index + 1200, rows.length);
+      for (; index < end; index++) if (apply(rows[index],criteria)) visible++;
+      if (index < rows.length) requestAnimationFrame(step);
+      else {
+        filtering = false;
+        visibleCount = visible;
+        updateCount();
       }
-      if (index < total) requestAnimationFrame(step);
-      else count.textContent = `${visible.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} publications`;
     }
     requestAnimationFrame(step);
   }
   function schedule() {
     ++generation;
+    filtering = true;
     clearTimeout(timer);
     timer = setTimeout(run, 180);
   }
   form.addEventListener("input", schedule);
   form.addEventListener("reset", () => { setTimeout(schedule, 0); });
   form.addEventListener("submit", event => { event.preventDefault(); clearTimeout(timer); run(); });
-  if (fields.some(field => field.value)) run(false);
+
+  // A streaming parser can expose a newly started TR before its five cells
+  // have been parsed. Register it only after the next publication row starts,
+  // or once DOMContentLoaded confirms that the last row is complete.
+  let pending = null;
+  let observer = null;
+  if (loading) {
+    observer = new MutationObserver(records => {
+      const criteria = state();
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node.nodeType !== 1 || !node.matches("tr[id]") ||
+            node.classList.contains("abstract-detail") || registered.has(node)) continue;
+        if (pending) register(pending,criteria);
+        pending = node;
+      }
+      if (!filtering) updateCount();
+    });
+    observer.observe(tbody,{childList:true});
+    document.addEventListener("DOMContentLoaded", () => {
+      observer.disconnect();
+      // The final parser batch may not have been delivered before this event.
+      // Reconcile exactly once and then allow sorting after loading completes.
+      const criteria = state();
+      for (const row of table.querySelectorAll("tbody tr[id]")) {
+        if (!row.classList.contains("abstract-detail")) register(row,criteria);
+      }
+      loading = false;
+      headings.forEach(h => { h.firstElementChild.disabled = false; });
+      if (!filtering) updateCount();
+    }, {once:true});
+    updateCount();
+  } else {
+    const criteria = state();
+    for (const row of table.querySelectorAll("tbody tr[id]")) register(row,criteria);
+    updateCount();
+  }
 
   const blocks = new Map();
   function getBlock(id) {
