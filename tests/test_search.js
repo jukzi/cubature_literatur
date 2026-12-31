@@ -8,7 +8,12 @@ class Element {
     this.children = []; this.attributes = {}; this.events = {};
     this.classList = {contains: name => this.className === name};
   }
-  append(child) { this.children.push(child); child.parent = this; }
+  append(child) {
+    if (child.tag === "fragment") { for (const node of child.children) this.append(node); return; }
+    if (child.parent?.children?.includes(child)) child.parent.children = child.parent.children.filter(c => c !== child);
+    this.children.push(child); child.parent = this;
+    if (this.tag === "tbody") this.children.forEach((c,i) => c.nextElementSibling=this.children[i+1]);
+  }
   setAttribute(name, value) { this.attributes[name] = value; }
   getAttribute(name) { return this.attributes[name]; }
   querySelectorAll(selector) { return selector === "a[href]" ? this.children.filter(c=>c.tag === "a") : []; }
@@ -24,7 +29,9 @@ class Element {
 class Row extends Element {
   constructor(id, dataset, text) { super("tr"); this.id=id; this.dataset=dataset; this.cells=text.map(t=>new Element("td",t)); }
   insertCell() { const cell=new Element("td"); cell.parent=this; this.cells.push(cell); return cell; }
-  after(child) { child.nextElementSibling=this.nextElementSibling; this.nextElementSibling=child; }
+  after(child) { child.nextElementSibling=this.nextElementSibling; this.nextElementSibling=child;
+    if (this.parent?.tag === "tbody") { this.parent.children.splice(this.parent.children.indexOf(this)+1,0,child); child.parent=this.parent; }
+  }
 }
 (async () => {
   const block = "0123456789abcdef0123";
@@ -33,14 +40,16 @@ class Row extends Element {
   first.nextElementSibling=second;
   const doi=new Element("a","DOI (Crossref)");doi.setAttribute("href","https://doi.org/10.1234/abc");first.cells[3].append(doi);
   const table=new Element("table");table.tHead={rows:[new Element("tr")]};
+  for (const label of ["Title (EN)","Year","Authors","Source (link)","Original Title"]) table.tHead.rows[0].append(new Element("th",label));
+  const tbody=new Element("tbody");tbody.append(first);tbody.append(second);table.tBodies=[tbody];
   table.querySelectorAll = selector => selector.includes("data-b") ? [first] : [first,second];
   const fields={};for(const id of ["q","from","to","lang","status"])fields[id]=Object.assign(new Element("input"),{id,value:""});
   fields.status.selectedOptions=[{dataset:{q:""}}];
   fields.count=new Element("p");fields.filters=new Element("form");fields.filters.hidden=true;
-  const document={querySelector:s=>s==="#publications"?table:fields.filters,getElementById:id=>fields[id],createElement:tag=>tag==="tr"?new Row("",{},[]):new Element(tag),createTextNode:text=>new Element("text",text)};
+  const document={querySelector:s=>s==="#publications"?table:fields.filters,getElementById:id=>fields[id],createElement:tag=>tag==="tr"?new Row("",{},[]):new Element(tag),createTextNode:text=>new Element("text",text),createDocumentFragment:()=>new Element("fragment")};
   let requests=0;
   vm.runInNewContext(fs.readFileSync("web/search.js","utf8"),{document,URL,URLSearchParams,location:{href:"https://example.test/",search:""},history:{replaceState(){}},setTimeout:fn=>{fn();return 1},clearTimeout(){},requestAnimationFrame:fn=>fn(),fetch:async url=>{assert.equal(url,`abstracts/${block}.json`);requests++;return {ok:true,json:async()=>({xGhz2sF:{t:"<script>literal text</script>",s:"arXiv",lic:"CC0-1.0"}})}}});
-  assert.equal(fields.filters.hidden,false);assert.equal(table.tHead.rows[0].children[0].textContent,"Abstract");assert.equal(first.cells.length,6);assert.equal(second.cells.length,5);assert.equal(requests,0);
+  assert.equal(fields.filters.hidden,false);assert.equal(table.tHead.rows[0].children[5].textContent,"Abstract");assert.equal(first.cells.length,6);assert.equal(second.cells.length,5);assert.equal(requests,0);
   fields.q.value="鈴木";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(second.hidden,false);assert.match(fields.count.textContent,/1 of 2/);
   fields.q.value="crossref:10.1234/abc";fields.filters.events.input();assert.equal(first.hidden,false);assert.equal(second.hidden,true);
   fields.q.value="orthogonal weights";fields.filters.events.input();assert.equal(first.hidden,false);assert.equal(second.hidden,true);
@@ -51,6 +60,11 @@ class Row extends Element {
   assert.equal(requests,1);const detail=first.nextElementSibling;const body=detail.cells[0].firstElementChild;assert.equal(body.textContent,"<script>literal text</script>");assert.equal(detail.hidden,false);
   await table.events.click({target:link,preventDefault(){}});assert.equal(detail.hidden,true);
   await table.events.click({target:link,preventDefault(){}});assert.equal(requests,1);
+  const yearSort=table.tHead.rows[0].children[1].children[0];
+  yearSort.events.click();assert.deepEqual(tbody.children.map(c=>c.id),[second.id,first.id,detail.id]);
+  assert.equal(table.tHead.rows[0].children[1].attributes["aria-sort"],"descending");
+  yearSort.events.click();assert.deepEqual(tbody.children.map(c=>c.id),[first.id,detail.id,second.id]);
+  assert.equal(table.tHead.rows[0].children[1].attributes["aria-sort"],"ascending");
   fields.lang.value="ja";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(detail.hidden,true);assert.equal(second.hidden,false);
   console.log("DOM contract: multilingual, DOI/source, keyword, year and status filtering, generated abstract links, lazy/cache fetch, literal text, visibility OK");
 })().catch(err=>{console.error(err);process.exitCode=1;});

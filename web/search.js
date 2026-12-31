@@ -28,6 +28,45 @@
       cell.append(link);
     }
   }
+  // Sort the existing DOM, preserving filters, links and opened abstracts.
+  const collator = new Intl.Collator("en", {numeric: true, sensitivity: "base"});
+  const headings = [...table.tHead.rows[0].children];
+  const tbody = table.tBodies[0];
+  let sortColumn = -1, sortAscending = true;
+  headings.forEach((heading, column) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "sort-heading";
+    button.textContent = heading.textContent;
+    heading.replaceChildren(button);
+    button.addEventListener("click", () => {
+      sortAscending = sortColumn === column ? !sortAscending : column !== 1;
+      sortColumn = column;
+      headings.forEach((h, i) => h.setAttribute("aria-sort",
+        i === column ? (sortAscending ? "ascending" : "descending") : "none"));
+      const sortable = Array.from(rows, (row, index) => {
+        const cell = row.cells[column];
+        let key = cell?.textContent.trim() || "";
+        if (column === 1) key = Number(row.cells[1].textContent) || "";
+        if (column === 0 && row.dataset.missingEn === "1") key = "";
+        if (column === 5) key = row.dataset.b ? "1" : "";
+        const next = row.nextElementSibling;
+        return {row, index, key, detail: next?.classList.contains("abstract-detail") ? next : null};
+      });
+      sortable.sort((a, b) => {
+        // Unknown/empty values belong after known values in both directions.
+        if (a.key === "" || b.key === "") return (a.key === "") - (b.key === "") || a.index - b.index;
+        const cmp = column === 1 ? a.key - b.key : collator.compare(a.key, b.key);
+        return (sortAscending ? cmp : -cmp) || a.index - b.index;
+      });
+      const fragment = document.createDocumentFragment();
+      for (const {row, detail} of sortable) {
+        fragment.append(row);
+        if (detail) fragment.append(detail);
+      }
+      tbody.append(fragment);
+    });
+  });
   let generation = 0;
   let timer;
   const fold = value => value.normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase();

@@ -12,6 +12,7 @@ from collections import Counter
 from urllib.parse import quote, urlsplit
 from common import abstracts as abstract_records, dataset_paths, write_dataset, replace_dataset, HARD_BYTES, publications, publication_paths, write_publications, replace_publications, ROOT, compact, records, valid_url, unique_list
 from validate import validate
+from normalize_titles import clean_title
 
 BLOCK_BYTES = 100_000
 HOME_BYTES = 1_800_000
@@ -56,7 +57,7 @@ def attr(name, value):
 
 
 def provider_links(row):
-    """Keep every distinct genuine source URL; credit linked providers once.
+    """Prefer direct publication / full-text links over discovery intermediaries.
 
     Return rendered anchors, source names without a link, and source identifiers
     not recoverable from a displayed URL. The JS search reads link hrefs directly.
@@ -103,14 +104,36 @@ def provider_links(row):
             add(label, "https://www.semanticscholar.org/paper/" + quote(identifier), label, source)
         elif provider in ("crossref", "datacite") and identifier.casefold() in doi_links:
             add("DOI", doi_links[identifier.casefold()], label, source)
+    # Bibliographic discovery services are not alternate access to a paper.
+    # Retain them only when no direct DOI, publisher or archive URL is known.
+    # Original URLs and provider identifiers remain in the data and searchable.
+    intermediaries = {
+        "semanticscholar.org", "openalex.org", "api.openalex.org",
+        "crossref.org", "api.crossref.org", "zbmath.org",
+        "openaire.eu", "explore.openaire.eu", "search.crossref.org",
+        "api.datacite.org", "commons.datacite.org",
+    }
+    def indirect(url):
+        host = (urlsplit(url).hostname or "").removeprefix("www.")
+        return any(host == h or host.endswith("." + h) for h in intermediaries)
+    direct = any(not indirect(url) for url in links)
     rendered = []
+    suppressed = []
     for url, (label, providers) in links.items():
+        if direct and indirect(url):
+            suppressed.append(url)
+            for provider in providers:
+                represented.discard(provider)
+            # Do not lose the provider-qualified searchable identifier.
+            covered_ids.difference_update(source for source in row.get("s", [])
+                                          if source.partition(":")[2] == url
+                                          or source.startswith("semantic_scholar:") and
+                                          url.rstrip("/").endswith("/" + source.partition(":")[2]))
+            continue
         if providers:
-            # Keep DOI distinct, but place each contributing source in its link
-            # label rather than repeating the same names below the links.
             label = ("DOI (" + ", ".join(providers) + ")") if label == "DOI" else ", ".join(providers)
         rendered.append(f'<a{attr("href",url)}>{escape(label)}</a>')
-    return " · ".join(rendered), " · ".join(label for label in sources if label not in represented), [source for source in row.get("s",[]) if source not in covered_ids]
+    return " · ".join(rendered), " · ".join(label for label in sources if label not in represented), unique_list([*[source for source in row.get("s",[]) if source not in covered_ids], *suppressed])
 
 
 def render_row(row, block, status_codes=None, permalink_base=""):
@@ -118,8 +141,8 @@ def render_row(row, block, status_codes=None, permalink_base=""):
     year = str(row.get("y", ""))
     langs = row.get("l", [])
     status = row.get("q", "unclassified")
-    title = row.get("t", "")
-    original = row.get("o", "")
+    title = clean_title(row.get("t", ""))
+    original = clean_title(row.get("o", ""))
     translation = row.get("tr", "")
     authors = "; ".join(row.get("a", []))
     link_html, source_text, remaining_ids = provider_links(row)
@@ -131,13 +154,15 @@ def render_row(row, block, status_codes=None, permalink_base=""):
     extras = unique_list([*row.get("alt", []), *row.get("kw", []), *row.get("msc", []), *remaining_ids, row.get("k", "")])
     extra = " ".join(x for x in extras if x not in {title, original, row.get("j")})
     attributes = attr("id", rid) + attr("data-q", status_codes[status] if status_codes is not None else status)
+    if not title:
+        attributes += attr("data-missing-en", "1")
     if langs:
         attributes += attr("data-l", " ".join(langs))
     if extra:
         attributes += attr("data-k", extra)
     if block:
         attributes += attr("data-b", block)
-    english = escape(title)
+    english = escape(title) if title else '<small class="missing">Translation pending</small>'
     if translation.lower().startswith("ai translation"):
         english += '<small>AI translation</small>'
     # The HTML standard permits omission of td end tags when followed by a td

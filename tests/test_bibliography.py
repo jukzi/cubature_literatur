@@ -13,6 +13,7 @@ from common import compact, records, validate_pub, validate_abstract, publicatio
 from build import build, abstract_blocks, render_row
 from audit_atlas import match_atlas, keys, query_counts
 from validate import validate
+from normalize_titles import clean_title, normalize_record
 importer=importlib.import_module("import")
 
 
@@ -110,6 +111,26 @@ class BibliographyTests(unittest.TestCase):
     def test_english_inference(self):
         row=self.row();row.pop("language");self.assertEqual(importer.convert(row)["tr"],"source title, English inferred")
         row["title"]="Formules de quadrature pour les fonctions";self.assertNotIn("t",importer.convert(row))
+    def test_title_normalization(self):
+        title="Power-Efficient <inline-formula> \n <tex-math notation=\"LaTeX\">$W$ </tex-math>\n </inline-formula>-Band"
+        self.assertEqual(clean_title(title),"Power-Efficient $W$-Band")
+        self.assertEqual(clean_title("Gauss\n  <i>quadrature</i> for x<sup>2</sup>"),"Gauss quadrature for x^{2}")
+        self.assertEqual(clean_title('Sphere <mml:math><mml:msup><mml:mi>S</mml:mi><mml:mn>2</mml:mn></mml:msup></mml:math>'),"Sphere S^{2}")
+        row={"id":"abc1234","t":"A   title","o":"A title","tr":"source","alt":["A\n title","Other  title"]}
+        self.assertEqual(normalize_record(row),{"id":"abc1234","t":"A title","tr":"source","alt":["Other title"]})
+        self.assertEqual(clean_title("x < 2 and y > 3"),"x < 2 and y > 3")
+    def test_direct_links_and_missing_title(self):
+        row={"id":"abc1234","o":"数値積分法","doi":["10.1234/abc"],
+             "u":["https://www.semanticscholar.org/paper/Example/abc","https://arxiv.org/abs/1234.5678"],
+             "s":["semantic_scholar:abc","crossref:10.1234/abc"]}
+        html=render_row(row,None)
+        self.assertIn("Translation pending",html);self.assertIn("data-missing-en=1",html)
+        self.assertIn("href=https://doi.org/10.1234/abc",html)
+        self.assertIn("href=https://arxiv.org/abs/1234.5678",html)
+        self.assertNotIn("href=https://www.semanticscholar.org",html)
+        self.assertIn("semantic_scholar:abc",html)
+        fallback=render_row({"id":"abc1234","o":"Title","s":["semantic_scholar:abc"]},None)
+        self.assertIn("href=https://www.semanticscholar.org/paper/abc",fallback)
     def test_insecure_links_rejected(self):
         for url in ("javascript:alert(1)","https://user:pass@example.org/","https://example.org/\nabc"):
             with self.assertRaises(ValueError):validate_pub(dict(id="abc1234",o="Title",u=[url]))
