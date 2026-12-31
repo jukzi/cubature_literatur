@@ -59,11 +59,10 @@ def attr(name, value):
 def provider_links(row):
     """Prefer direct publication / full-text links over discovery intermediaries.
 
-    Return rendered anchors, source names without a link, and source identifiers
-    not recoverable from a displayed URL. The JS search reads link hrefs directly.
+    Return rendered anchors and fallback source identifiers not recoverable from
+    displayed URLs. Never show unlinked discovery-provider names.
     """
     links = {}
-    represented = set()
     covered_ids = set()
     def add(label, url, provider=None, identifier=None):
         if not valid_url(url):
@@ -71,7 +70,6 @@ def provider_links(row):
         if url not in links:
             links[url] = [label, []]
         if provider:
-            represented.add(provider)
             if provider not in links[url][1]:
                 links[url][1].append(provider)
         if identifier and identifier.partition(":")[0] in SOURCE_NAMES:
@@ -88,12 +86,9 @@ def provider_links(row):
         if host == "doi.org" and row.get("doi"):
             continue
         add(label, url)
-    sources = []
     for source in row.get("s", []):
         provider, sep, identifier = source.partition(":")
         label = SOURCE_NAMES.get(provider, provider)
-        if label not in sources:
-            sources.append(label)
         if not sep:
             continue
         if valid_url(identifier):
@@ -120,13 +115,6 @@ def provider_links(row):
     rendered = []
     for url, (label, providers) in links.items():
         if direct and indirect(url):
-            for provider in providers:
-                represented.discard(provider)
-            # Do not lose the provider-qualified searchable identifier.
-            covered_ids.difference_update(source for source in row.get("s", [])
-                                          if source.partition(":")[2] == url
-                                          or source.startswith("semantic_scholar:") and
-                                          url.rstrip("/").endswith("/" + source.partition(":")[2]))
             continue
         if providers:
             label = ("DOI (" + ", ".join(providers) + ")") if label == "DOI" else ", ".join(providers)
@@ -135,8 +123,7 @@ def provider_links(row):
     # list is provenance, not another destination or display column. Preserve
     # it in JSONL, not as duplicated hidden HTML.
     remaining = [] if direct else [source for source in row.get("s",[]) if source not in covered_ids]
-    unlinked = [] if direct else [label for label in sources if label not in represented]
-    return " · ".join(rendered), " · ".join(unlinked), remaining
+    return " · ".join(rendered), remaining
 
 
 
@@ -148,8 +135,7 @@ def render_row(row, block, permalink_base=""):
     original = clean_title(row.get("o", ""))
     translation = row.get("tr", "")
     authors = "; ".join(row.get("a", []))
-    link_html, source_text, remaining_ids = provider_links(row)
-    src = link_html + (f'<small>{escape(source_text)}</small>' if source_text else "")
+    src, remaining_ids = provider_links(row)
     if row.get("j"):
         src += f'<small>{escape(row["j"])}</small>'
     # DOI and linked source identifiers are already in real anchor hrefs.

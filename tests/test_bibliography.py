@@ -131,13 +131,16 @@ class BibliographyTests(unittest.TestCase):
     def test_direct_links_and_missing_title(self):
         row={"id":"abc1234","o":"数値積分法","doi":["10.1234/abc"],
              "u":["https://www.semanticscholar.org/paper/Example/abc","https://arxiv.org/abs/1234.5678"],
-             "s":["semantic_scholar:abc","crossref:10.1234/abc"]}
+             "s":["semantic_scholar:abc","crossref:10.1234/abc","openaire:xyz","openalex:https://openalex.org/W123"]}
         html=render_row(row,None)
         self.assertIn("<td><td>",html);self.assertNotIn("data-missing-en",html)
         self.assertIn("href=https://doi.org/10.1234/abc",html)
         self.assertIn("href=https://arxiv.org/abs/1234.5678",html)
         self.assertNotIn("href=https://www.semanticscholar.org",html)
         self.assertNotIn("semantic_scholar:abc",html)
+        self.assertNotIn("<small>OpenAIRE",html);self.assertNotIn("<small>OpenAlex",html)
+        no_link=render_row({"id":"abc1234","o":"Title","s":["openaire:xyz"],"j":"Journal title"},None)
+        self.assertNotIn("<small>OpenAIRE",no_link);self.assertIn("<small>Journal title</small>",no_link)
         fallback=render_row({"id":"abc1234","o":"Title","s":["semantic_scholar:abc"]},None)
         self.assertIn("href=https://www.semanticscholar.org/paper/abc",fallback)
     def test_insecure_links_rejected(self):
