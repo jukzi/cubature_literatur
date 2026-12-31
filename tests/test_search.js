@@ -64,5 +64,38 @@ class Row extends Element {
   yearSort.events.click();assert.deepEqual(tbody.children.map(c=>c.id),[first.id,detail.id,second.id]);
   assert.equal(table.tHead.rows[0].children[1].attributes["aria-sort"],"ascending");
   fields.lang.value="ja";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(detail.hidden,true);assert.equal(second.hidden,false);
+  // Simulate the parser streaming rows one at a time, including a partial
+  // row at a network chunk boundary and an early user search.
+  {
+    const streamingTable=new Element("table");
+    streamingTable.tHead={rows:[new Element("tr")]};
+    for(const label of ["Title (EN)","Year","Authors","Source","Original"]) streamingTable.tHead.rows[0].append(new Element("th",label));
+    const streamBody=new Element("tbody");streamingTable.tBodies=[streamBody];
+    streamingTable.querySelectorAll=()=>streamBody.children.filter(r=>r.tag==="tr");
+    const f={};for(const id of ["q","from","to","lang"])f[id]=Object.assign(new Element("input"),{id,value:""});
+    f.count=new Element("p");f.count.dataset.total="3";f.filters=new Element("form");f.filters.hidden=true;
+    let callback, complete;
+    const doc={readyState:"loading",querySelector:s=>s==="#publications"?streamingTable:f.filters,getElementById:id=>f[id],
+      createElement:tag=>tag==="tr"?new Row("",{},[]):new Element(tag),createDocumentFragment:()=>new Element("fragment"),
+      createTextNode:text=>new Element("text",text),addEventListener:(name,fn)=>{if(name==="DOMContentLoaded")complete=fn;}};
+    class Observer {constructor(fn){callback=fn;} observe(){} disconnect(){}}
+    vm.runInNewContext(fs.readFileSync("web/search.js","utf8"),{document:doc,MutationObserver:Observer,
+      URL,URLSearchParams,location:{href:"https://example.test/",search:""},history:{replaceState(){}},
+      setTimeout:fn=>{fn();return 1},clearTimeout(){},requestAnimationFrame:fn=>fn()});
+    const add=(id,cells)=>{const r=new Row(id,{},cells);r.nodeType=1;r.matches=s=>s==="tr[id]";streamBody.append(r);callback([{addedNodes:[r]}]);return r;};
+    assert.equal(f.filters.hidden,false);
+    const a=add("AAA1234",["Gaussian quadrature","1964","Ada","DOI",""]);
+    const b=add("BBB1234",["Numerical integration","2000"]);
+    f.q.value="quadrature";f.filters.events.input();
+    assert.match(f.count.textContent,/1 of 1 loaded/);assert.equal(a.hidden,false);
+    assert.equal(streamingTable.tHead.rows[0].children[1].children[0].disabled,true);
+    for(const value of ["Bob","DOI",""])b.cells.push(new Element("td",value));
+    const c=add("CCC1234",["Cubature quadrature","2025","Charlie","DOI",""]);
+    assert.equal(b.hidden,true);assert.match(f.count.textContent,/1 of 2 loaded/);
+    complete();
+    assert.equal(c.hidden,false);assert.equal(f.count.textContent,"2 of 3 publications");
+    const sort=streamingTable.tHead.rows[0].children[1].children[0];assert.equal(sort.disabled,false);sort.events.click();
+    assert.deepEqual(streamBody.children.map(r=>r.id),["CCC1234","BBB1234","AAA1234"]);
+  }
   console.log("DOM contract: multilingual, DOI/source, keyword, year filtering, generated abstract links, lazy/cache fetch, literal text, visibility OK");
 })().catch(err=>{console.error(err);process.exitCode=1;});

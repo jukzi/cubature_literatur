@@ -58,6 +58,8 @@ class BibliographyTests(unittest.TestCase):
         self.assertEqual(len(hp.rows),2);self.assertEqual(hp.rows[0]["id"],next(r["id"] for r in publications(self.data) if r["y"] == 1980))
         self.assertIn('href="all.html"',home);self.assertIn('src="search.js"',home);self.assertIn('src="search.js"',index)
         self.assertEqual(hp.scripts,["search.js"]);self.assertEqual(parser.scripts,["search.js"])
+        self.assertLess(index.index('<script src="search.js">'),index.index('<tr id='))
+        self.assertNotIn('defer',index.split('<script src="search.js">')[0])
         self.assertTrue(any(a.get("href", "").startswith("all.html#") for a in hp.anchors))
         self.assertIn('https://example.org/path/all.html',(out/"sitemap.xml").read_text())
         self.assertEqual(sum("data-b" in r for r in parser.rows),1)
@@ -131,11 +133,11 @@ class BibliographyTests(unittest.TestCase):
              "u":["https://www.semanticscholar.org/paper/Example/abc","https://arxiv.org/abs/1234.5678"],
              "s":["semantic_scholar:abc","crossref:10.1234/abc"]}
         html=render_row(row,None)
-        self.assertIn("Translation pending",html);self.assertIn("data-missing-en=1",html)
+        self.assertIn("<td><td>",html);self.assertNotIn("data-missing-en",html)
         self.assertIn("href=https://doi.org/10.1234/abc",html)
         self.assertIn("href=https://arxiv.org/abs/1234.5678",html)
         self.assertNotIn("href=https://www.semanticscholar.org",html)
-        self.assertIn("semantic_scholar:abc",html)
+        self.assertNotIn("semantic_scholar:abc",html)
         fallback=render_row({"id":"abc1234","o":"Title","s":["semantic_scholar:abc"]},None)
         self.assertIn("href=https://www.semanticscholar.org/paper/abc",fallback)
     def test_insecure_links_rejected(self):

@@ -8,7 +8,7 @@
   <meta name="description" content="Search publications about quadrature, cubature and numerical integration, across all years and languages.">
   <link rel="canonical" href="{{BASE_URL}}">
   <link rel="stylesheet" href="style.css">
-  <script src="search.js" defer></script>
+  <link rel="preload" href="search.js" as="script">
 </head>
 <body>
 <main>
@@ -27,13 +27,13 @@
     <label>Language <select id="lang"><option value="">All</option>{{LANGUAGES}}</select></label>
     <button id="clear" type="reset">Clear</button>
   </form>
-  <p id="count" role="status" aria-live="polite">{{COUNT}} publications</p>
+  <p id="count" data-total="{{TOTAL}}" role="status" aria-live="polite">{{COUNT}} publications</p>
   <p class="note">Click a column heading to sort. Year links identify permanent publication anchors.</p>
   <noscript><p>All publications are shown below. Enable JavaScript for sorting, filters and on-demand abstracts.</p></noscript>
   <div class="table-scroll">
     <table id="publications">
       <thead><tr><th scope="col">Title (EN)</th><th scope="col">Year</th><th scope="col">Authors</th><th scope="col">Source (link)</th><th scope="col">Original Title</th></tr></thead>
-      <tbody>{{ROWS}}</tbody>
+      <tbody><script src="search.js"></script>{{ROWS}}</tbody>
     </table>
   </div>
   <footer>
