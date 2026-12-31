@@ -10,6 +10,10 @@ ROOT = Path(__file__).resolve().parents[1]
 ID = re.compile(r"[A-Za-z0-9]{1,32}\Z")
 DOI = re.compile(r"10\.\d{4,9}/[^\s]+\Z", re.I)
 PUB_KEYS = {"id", "t", "o", "a", "y", "l", "tr", "j", "doi", "u", "k", "kw", "msc", "s", "q", "alt", "ca"}
+# Match the visible table: identity, English title, year, authors, source,
+# original title, then auxiliary metadata. Unknown optional keys are omitted.
+PUB_ORDER = ("id", "t", "y", "a", "j", "doi", "u", "o", "l", "tr", "k", "kw", "msc", "s", "q", "alt", "ca")
+ABS_ORDER = ("id", "t", "l", "s", "lic")
 ABS_KEYS = {"id", "t", "l", "s", "lic"}
 CA_STATES = {"used", "reviewed", "listed"}
 LIST_KEYS = {"a", "l", "doi", "u", "kw", "msc", "s", "alt"}
@@ -18,6 +22,13 @@ CC = re.compile(r"(?:https://creativecommons\.org/(?:licenses/(?:by|by-sa|by-nd|
 
 def compact(record):
     return json.dumps(record, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
+def ordered_record(row, stem):
+    order = PUB_ORDER if stem == "publications" else ABS_ORDER if stem == "abstracts" else ()
+    result = {key: row[key] for key in order if key in row}
+    result.update((key, row[key]) for key in row if key not in result)
+    return result
 
 
 def no_duplicate_keys(pairs):
@@ -186,7 +197,7 @@ def write_dataset(path, rows, stem, existing=None):
     append = []
     for row in rows:
         number = owners.get(row["id"])
-        line = (compact(row) + "\n").encode("utf-8")
+        line = (compact(ordered_record(row, stem)) + "\n").encode("utf-8")
         require(len(line) <= HARD_BYTES, f"{row['id']}: record exceeds {HARD_BYTES} bytes")
         if number is not None:
             buckets[number].append(line)

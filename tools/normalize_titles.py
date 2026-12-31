@@ -6,7 +6,7 @@ import re
 import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from common import ROOT, publications, publication_paths, write_publications, replace_publications, unique_list
+from common import ROOT, publications, abstracts, write_publications, replace_publications, write_dataset, replace_dataset, dataset_paths, unique_list
 
 # Only bibliographic formatting markup; do not strip arbitrary <...> in math.
 TAG = re.compile(r"</?(?:i|b|em|strong|italic|bold|scp|small|span|roman|named-content|title|p|tex|formula|special|inline-formula|tex-math)(?:\s[^<>]*)?\s*/?>", re.I)
@@ -75,6 +75,8 @@ def clean_title(value):
 
 def normalize_record(row):
     row=dict(row)
+    if row.get("q") == "MSC 65D30/65D32":
+        row["q"] = "MSC match"
     # A rare broken Crossref title contains neighboring XML records. Prefer an
     # exact clean alternative already recorded for this identity, matching its tail.
     for key in ("t","o"):
@@ -112,6 +114,9 @@ def run(data):
     with tempfile.TemporaryDirectory(prefix="title-cleanup-",dir=data) as tmp:
         write_publications(Path(tmp), rows(), data)
         replace_publications(Path(tmp),data)
+        if dataset_paths(data,"abstracts"):
+            write_dataset(Path(tmp),abstracts(data),"abstracts",data)
+            replace_dataset(Path(tmp),data,"abstracts")
     print(f"Normalized {changed:,} publication records")
     return changed
 

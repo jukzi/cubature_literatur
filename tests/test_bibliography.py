@@ -111,6 +111,12 @@ class BibliographyTests(unittest.TestCase):
     def test_english_inference(self):
         row=self.row();row.pop("language");self.assertEqual(importer.convert(row)["tr"],"source title, English inferred")
         row["title"]="Formules de quadrature pour les fonctions";self.assertNotIn("t",importer.convert(row))
+    def test_canonical_field_order(self):
+        self.data.mkdir()
+        row={"o":"Original","a":["Name"],"id":"abc1234","tr":"AI translation","doi":["10.1234/abc"],"t":"English","y":2025}
+        write_publications(self.data,[row])
+        stored=next(publications(self.data))
+        self.assertEqual(list(stored),["id","t","y","a","doi","o","tr"])
     def test_title_normalization(self):
         title="Power-Efficient <inline-formula> \n <tex-math notation=\"LaTeX\">$W$ </tex-math>\n </inline-formula>-Band"
         self.assertEqual(clean_title(title),"Power-Efficient $W$-Band")
@@ -119,6 +125,7 @@ class BibliographyTests(unittest.TestCase):
         row={"id":"abc1234","t":"A   title","o":"A title","tr":"source","alt":["A\n title","Other  title"]}
         self.assertEqual(normalize_record(row),{"id":"abc1234","t":"A title","tr":"source","alt":["Other title"]})
         self.assertEqual(clean_title("x < 2 and y > 3"),"x < 2 and y > 3")
+        self.assertEqual(normalize_record({"id":"abc1234","o":"Title","q":"MSC 65D30/65D32","msc":["65D30"]})["q"],"MSC match")
     def test_direct_links_and_missing_title(self):
         row={"id":"abc1234","o":"数値積分法","doi":["10.1234/abc"],
              "u":["https://www.semanticscholar.org/paper/Example/abc","https://arxiv.org/abs/1234.5678"],
