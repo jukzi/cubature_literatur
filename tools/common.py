@@ -9,8 +9,7 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 ID = re.compile(r"[A-Za-z0-9]{1,32}\Z")
 DOI = re.compile(r"10\.\d{4,9}/[^\s]+\Z", re.I)
-# Legacy q is accepted while the old corpus migrates; never written by imports.
-PUB_KEYS = {"id", "t", "o", "a", "y", "l", "tr", "j", "doi", "u", "k", "kw", "msc", "s", "q", "alt", "ca"}
+PUB_KEYS = {"id", "t", "o", "a", "y", "l", "tr", "j", "doi", "u", "k", "kw", "msc", "s", "alt", "ca"}
 # Match the visible table: identity, English title, year, authors, source,
 # original title, then auxiliary metadata. Unknown optional keys are omitted.
 PUB_ORDER = ("id", "t", "y", "a", "j", "doi", "u", "o", "l", "tr", "k", "kw", "msc", "s", "alt", "ca")

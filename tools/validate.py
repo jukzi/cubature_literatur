@@ -2,7 +2,7 @@
 """Validate the JSONL corpus, including cross-record identity integrity."""
 import argparse
 from pathlib import Path
-from common import abstracts as abstract_records, dataset_paths, write_dataset, replace_dataset, HARD_BYTES, publications, publication_paths, write_publications, replace_publications, ROOT, records, validate_pub, validate_abstract, identities, require, CA_STATES
+from common import abstracts as abstract_records, dataset_paths, write_dataset, replace_dataset, HARD_BYTES, publications, publication_paths, write_publications, replace_publications, ROOT, records, validate_pub, validate_abstract, identities, require, CA_STATES, PUB_ORDER, ABS_ORDER
 
 
 def validate(data):
@@ -13,6 +13,8 @@ def validate(data):
     for row in publications(data):
         validate_pub(row)
         rid = row["id"]
+        require(list(row) == [key for key in PUB_ORDER if key in row], f"{rid}: noncanonical publication field order")
+        require(all(value == " ".join(value.split()) for value in [row.get("t", ""), row.get("o", ""), *row.get("alt", [])]), f"{rid}: title whitespace must be normalized")
         require(rid not in ids, f"duplicate publication ID: {rid}")
         ids.add(rid)
         if row.get("ca"):
@@ -23,6 +25,7 @@ def validate(data):
     for row in abstract_records(data):
         validate_abstract(row)
         rid = row["id"]
+        require(list(row) == [key for key in ABS_ORDER if key in row], f"{rid}: noncanonical abstract field order")
         require(rid in ids, f"orphan abstract: {rid}")
         require(rid not in abstracts, f"duplicate abstract: {rid}")
         abstracts.add(rid)
