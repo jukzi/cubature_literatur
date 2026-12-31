@@ -10,7 +10,7 @@ import shutil
 import tempfile
 from collections import Counter
 from urllib.parse import quote, urlsplit
-from common import abstracts as abstract_records, dataset_paths, write_dataset, replace_dataset, HARD_BYTES, publications, publication_paths, write_publications, replace_publications, ROOT, compact, records, valid_url, unique_list
+from common import abstracts as abstract_records, dataset_paths, write_dataset, replace_dataset, HARD_BYTES, publications, publication_paths, write_publications, replace_publications, ROOT, compact, records, valid_url
 from validate import validate
 from normalize_titles import clean_title
 
@@ -142,15 +142,9 @@ def render_row(row, block, permalink_base="", source_block=None):
     original = clean_title(row.get("o", ""))
     translation = row.get("tr", "")
     authors = "; ".join(row.get("a", []))
-    # Keep search terms and bare DOI identifiers, not source URLs or venue text.
-    # The latter are deliberately loaded only on explicit source expansion.
-    extras = unique_list([*row.get("alt", []), *row.get("kw", []), *row.get("msc", []), *row.get("doi", [])])
-    extra = " ".join(x for x in extras if x not in {title, original, row.get("j")})
     attributes = attr("id", rid)
     if langs:
         attributes += attr("data-l", " ".join(langs))
-    if extra:
-        attributes += attr("data-k", extra)
     if block:
         attributes += attr("data-b", block)
     if source_block is not None:

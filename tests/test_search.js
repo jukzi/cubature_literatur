@@ -50,8 +50,9 @@ class Row extends Element {
   vm.runInNewContext(fs.readFileSync("web/search.js","utf8"),{document,URL,URLSearchParams,location:{href:"https://example.test/",search:""},history:{replaceState(){}},setTimeout:fn=>{fn();return 1},clearTimeout(){},requestAnimationFrame:fn=>fn(),fetch:async url=>{if(url===`sources/${sourceBlock}.json`){sourceRequests++;return {ok:true,json:async()=>({xGhz2sF:{u:[["https://doi.org/10.1234/abc","DOI (Crossref)"],["javascript:alert(1)","bad"]],j:"<script>Journal</script>"},abC1234:{j:"Second journal"}})}}assert.equal(url,`abstracts/${block}.json`);requests++;return {ok:true,json:async()=>({xGhz2sF:{t:"<script>literal text</script>",s:"arXiv",lic:"CC0-1.0"}})}}});
   assert.equal(fields.filters.hidden,false);assert.equal(table.tHead.rows[0].children[5].textContent,"Abstract");assert.equal(first.cells.length,6);assert.equal(second.cells.length,5);assert.equal(requests,0);assert.equal(sourceRequests,0);
   fields.q.value="鈴木";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(second.hidden,false);assert.match(fields.count.textContent,/1 of 2/);
-  fields.q.value="crossref:10.1234/abc";fields.filters.events.input();assert.equal(first.hidden,false);assert.equal(second.hidden,true);
-  fields.q.value="orthogonal weights";fields.filters.events.input();assert.equal(first.hidden,false);assert.equal(second.hidden,true);
+  fields.q.value="crossref:10.1234/abc";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(second.hidden,true);
+  fields.q.value="orthogonal weights";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(second.hidden,true);
+  fields.q.value="Gaussian quadrature";fields.filters.events.input();assert.equal(first.hidden,false);assert.equal(second.hidden,true);
   fields.q.value="";fields.from.value="1970";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(second.hidden,false);
   fields.from.value="";fields.filters.events.reset();assert.equal(first.hidden,false);assert.equal(second.hidden,false);
   assert.equal(sourceRequests,0);
@@ -107,5 +108,5 @@ class Row extends Element {
     const sort=streamingTable.tHead.rows[0].children[1].children[0];assert.equal(sort.disabled,false);sort.events.click();
     assert.deepEqual(streamBody.children.map(r=>r.id),["CCC1234","BBB1234","AAA1234"]);
   }
-  console.log("DOM contract: multilingual, DOI/source, keyword, year filtering, generated abstract links, lazy/cache sources and abstracts, literal text, visibility OK");
+  console.log("DOM contract: multilingual, visible-field/year filtering, excluding hidden metadata, generated abstract links, lazy/cache sources and abstracts, literal text, visibility OK");
 })().catch(err=>{console.error(err);process.exitCode=1;});

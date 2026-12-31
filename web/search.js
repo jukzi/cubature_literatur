@@ -92,14 +92,14 @@
     if (tokens.length) {
       // Source and abstract content is excluded even after expansion, so
       // search results remain independent of which records were opened.
-      const text = [0,1,2,4].map(i => row.cells[i].textContent).join(" ") + " " + (row.dataset.k || "");
+      const text = [0,1,2,4].map(i => row.cells[i].textContent).join(" ");
       const folded = fold(text);
       if (!tokens.every(token => folded.includes(token))) return false;
     }
     return true;
   }
   function state() {
-    return {tokens: fold(query.value.trim()).split(/\s+/).filter(Boolean).map(token => token.replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|(?:doi|crossref|datacite):)(?=10\.)/, "")),
+    return {tokens: fold(query.value.trim()).split(/\s+/).filter(Boolean),
       lo: Number(from.value), hi: Number(to.value), lang: language.value};
   }
   function apply(row, criteria) {

@@ -66,7 +66,7 @@ class BibliographyTests(unittest.TestCase):
         self.assertEqual(sum("data-b" in r for r in parser.rows),1)
         self.assertNotIn("A private-looking",index);self.assertIn("数値積分法",index)
         self.assertFalse(any(a.get("href")=="https://example.org/p?x=1&z=2" for a in parser.anchors))
-        self.assertNotIn("DOI (Crossref)",index);self.assertIn("10.1234/abc",index)
+        self.assertNotIn("DOI (Crossref)",index);self.assertNotIn("10.1234/abc",index);self.assertNotIn("data-k=",index)
         self.assertEqual(sum("data-s" in r for r in parser.rows),2)
         for attrs in [*parser.rows,*hp.rows]:
             source = out/"sources"/(parser.source_ids[int(attrs["data-s"])]+".json")
@@ -149,10 +149,12 @@ class BibliographyTests(unittest.TestCase):
     def test_direct_links_and_missing_title(self):
         row={"id":"abc1234","o":"数値積分法","doi":["10.1234/abc"],
              "u":["https://www.semanticscholar.org/paper/Example/abc","https://arxiv.org/abs/1234.5678"],
-             "s":["semantic_scholar:abc","crossref:10.1234/abc","openaire:xyz","openalex:https://openalex.org/W123"]}
+             "s":["semantic_scholar:abc","crossref:10.1234/abc","openaire:xyz","openalex:https://openalex.org/W123"],"kw":["unique keyword"],"msc":["65D32"],"alt":["unique alternative"]}
         html=render_row(row,None,source_block=0)
         self.assertIn("<td><td>",html);self.assertNotIn("data-missing-en",html)
         self.assertNotIn("https://",html);self.assertIn("data-s=0",html)
+        for term in ("data-k=", "unique keyword", "65D32", "unique alternative", "10.1234/abc"):
+            self.assertNotIn(term,html)
         source=next(source_entries([row]))
         urls=[link[0] for link in source["u"]]
         self.assertIn("https://doi.org/10.1234/abc",urls)
