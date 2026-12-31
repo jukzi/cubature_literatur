@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build two static HTML pages and lazily loaded 100 kB abstract blocks."""
+"""Build two static HTML pages and lazily loaded 100 kB source and abstract blocks."""
 import argparse
 import hashlib
 import heapq
@@ -19,7 +19,7 @@ HOME_BYTES = 1_800_000
 SOURCE_NAMES = {"arxiv":"arXiv", "crossref":"Crossref", "openalex":"OpenAlex", "zbmath":"zbMATH Open", "datacite":"DataCite", "semantic_scholar":"Semantic Scholar", "jstage":"J-STAGE (JST)", "cinii":"CiNii Research", "openaire":"OpenAIRE", "hal":"HAL", "atlas":"Cubature Atlas"}
 
 
-def abstract_blocks(rows, output, size=BLOCK_BYTES):
+def block_files(rows, output, size=BLOCK_BYTES):
     """Use UTF-8 bytes, including JSON punctuation, rather than row count."""
     output.mkdir(parents=True, exist_ok=True)
     mapping = {}
@@ -32,13 +32,13 @@ def abstract_blocks(rows, output, size=BLOCK_BYTES):
         block = hashlib.sha256(content).hexdigest()[:20]
         filename = output / f"{block}.json"
         if filename.exists() and filename.read_bytes() != content:
-            raise ValueError("abstract block identifier collision")
+            raise ValueError("block identifier collision")
         filename.write_bytes(content)
         mapping.update((rid, block) for rid, _ in entries)
     for row in rows:
         entry = (compact(row["id"]) + ":" + compact({key:value for key,value in row.items() if key != "id"})).encode("utf-8")
         if len(entry)+2 > size:
-            raise ValueError(f"Abstract {row['id']} alone exceeds the {size}-byte block size")
+            raise ValueError(f"Record {row['id']} alone exceeds the {size}-byte block size")
         if entries and nbytes + len(entry) + 1 > size:
             write()
             entries = []
@@ -47,6 +47,10 @@ def abstract_blocks(rows, output, size=BLOCK_BYTES):
         entries.append((row["id"], entry))
     write()
     return mapping
+
+
+def abstract_blocks(rows, output, size=BLOCK_BYTES):
+    return block_files(rows, output, size)
 
 
 def attr(name, value):
@@ -59,11 +63,9 @@ def attr(name, value):
 def provider_links(row):
     """Prefer direct publication / full-text links over discovery intermediaries.
 
-    Return rendered anchors and fallback source identifiers not recoverable from
-    displayed URLs. Never show unlinked discovery-provider names.
+    Return structured, validated link pairs. Never show unlinked discovery-provider names.
     """
     links = {}
-    covered_ids = set()
     def add(label, url, provider=None, identifier=None):
         if not valid_url(url):
             return
@@ -72,8 +74,6 @@ def provider_links(row):
         if provider:
             if provider not in links[url][1]:
                 links[url][1].append(provider)
-        if identifier and identifier.partition(":")[0] in SOURCE_NAMES:
-            covered_ids.add(identifier)
     doi_links = {}
     for doi in row.get("doi", []):
         url = "https://doi.org/" + quote(doi, safe="/:;()[]-._~")
@@ -101,7 +101,7 @@ def provider_links(row):
             add("DOI", doi_links[identifier.casefold()], label, source)
     # Bibliographic discovery services are not alternate access to a paper.
     # Retain them only when no direct DOI, publisher or archive URL is known.
-    # Original URLs and provider identifiers remain in the data and searchable.
+    # Original URLs and provider identifiers remain in the source dataset.
     intermediaries = {
         "semanticscholar.org", "openalex.org", "api.openalex.org",
         "crossref.org", "api.crossref.org", "zbmath.org",
@@ -118,16 +118,23 @@ def provider_links(row):
             continue
         if providers:
             label = ("DOI (" + ", ".join(providers) + ")") if label == "DOI" else ", ".join(providers)
-        rendered.append(f'<a{attr("href",url)}>{escape(label)}</a>')
-    # When a real publication link is available, the bibliographic provider
-    # list is provenance, not another destination or display column. Preserve
-    # it in JSONL, not as duplicated hidden HTML.
-    remaining = [] if direct else [source for source in row.get("s",[]) if source not in covered_ids]
-    return " · ".join(rendered), remaining
+        rendered.append([url, label])
+    return rendered
 
 
+def source_entries(rows):
+    for row in rows:
+        entry = {"id": row["id"]}
+        links = provider_links(row)
+        if links:
+            entry["u"] = links
+        if row.get("j"):
+            entry["j"] = row["j"]
+        if len(entry) > 1:
+            yield entry
 
-def render_row(row, block, permalink_base=""):
+
+def render_row(row, block, permalink_base="", source_block=None):
     rid = row["id"]
     year = str(row.get("y", ""))
     langs = row.get("l", [])
@@ -135,12 +142,9 @@ def render_row(row, block, permalink_base=""):
     original = clean_title(row.get("o", ""))
     translation = row.get("tr", "")
     authors = "; ".join(row.get("a", []))
-    src, remaining_ids = provider_links(row)
-    if row.get("j"):
-        src += f'<small>{escape(row["j"])}</small>'
-    # DOI and linked source identifiers are already in real anchor hrefs.
-    # Preserve otherwise undisplayed identifiers, subjects and alternate titles.
-    extras = unique_list([*row.get("alt", []), *row.get("kw", []), *row.get("msc", []), *remaining_ids])
+    # Keep search terms and bare DOI identifiers, not source URLs or venue text.
+    # The latter are deliberately loaded only on explicit source expansion.
+    extras = unique_list([*row.get("alt", []), *row.get("kw", []), *row.get("msc", []), *row.get("doi", [])])
     extra = " ".join(x for x in extras if x not in {title, original, row.get("j")})
     attributes = attr("id", rid)
     if langs:
@@ -149,6 +153,8 @@ def render_row(row, block, permalink_base=""):
         attributes += attr("data-k", extra)
     if block:
         attributes += attr("data-b", block)
+    if source_block is not None:
+        attributes += attr("data-s", source_block)
     english = escape(title)
     if translation.lower().startswith("ai translation"):
         english += '<small>AI translation</small>'
@@ -156,7 +162,7 @@ def render_row(row, block, permalink_base=""):
     # or the end of the row. This saves five repeated tags per publication.
     # Year text is the single source of truth for the year filter.
     return (f'<tr{attributes}><td>{english}<td><a href={permalink_base}#{rid}>{year or "—"}</a><td>{escape(authors)}'
-            f'<td>{src}<td>{escape(original)}</tr>\n')
+            f'<td><td>{escape(original)}</tr>\n')
 
 
 def options(values):
@@ -199,16 +205,21 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
         site = Path(temp) / "site"
         site.mkdir()
         mapping = abstract_blocks(abstract_records(data), site / "abstracts")
+        source_mapping = block_files(source_entries(publications(pub_path)), site / "sources")
+        source_ids = sorted(set(source_mapping.values()))
+        source_indices = {block: i for i, block in enumerate(source_ids)}
+        source_mapping = {rid: source_indices[block] for rid, block in source_mapping.items()}
         languages = Counter()
         for row in publications(pub_path):
             languages.update(row.get("l", ["unknown"]))
         template = (ROOT / "web/index.template.html").read_text(encoding="utf-8")
+        template = template.replace("{{SOURCE_BLOCKS}}", " ".join(source_ids))
         before, after = page_parts(template,count,languages,base_url+"all.html",count,False)
         with (site / "all.html").open("w", encoding="utf-8", newline="\n") as file:
             file.write(before)
             # All records remain visible HTML on one page, without a JS index.
             for row in publications(pub_path):
-                file.write(render_row(row, mapping.get(row["id"])))
+                file.write(render_row(row, mapping.get(row["id"]), source_block=source_mapping.get(row["id"])))
             file.write(after)
         # Bounded top-k selection, stable title/id ordering within each year.
         # Every row requires more than 40 bytes of markup, so no successful
@@ -223,7 +234,7 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
         b,a = page_parts(template,count,languages,base_url,count,True)
         overhead = len(b.encode("utf-8")) + len(a.encode("utf-8"))
         for row in recent_candidates:
-            rendered = render_row(row, mapping.get(row["id"]), "all.html")
+            rendered = render_row(row, mapping.get(row["id"]), "all.html", source_mapping.get(row["id"]))
             size = len(rendered.encode("utf-8"))
             if row_bytes + size + overhead > home_budget:
                 break
@@ -257,7 +268,7 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
                 raise
         else:
             site.rename(out)
-    print(f"Built all.html with {count:,} rows ({(out/'all.html').stat().st_size:,} bytes), index.html with {recent_count:,} recent rows ({(out/'index.html').stat().st_size:,} bytes), {abstract_count:,} abstracts, {len(set(mapping.values())):,} blocks, {size:,} bytes in {out}")
+    print(f"Built all.html with {count:,} rows ({(out/'all.html').stat().st_size:,} bytes), index.html with {recent_count:,} recent rows ({(out/'index.html').stat().st_size:,} bytes), {abstract_count:,} abstracts, {len(set(mapping.values())):,} abstract blocks, {len(set(source_mapping.values())):,} source blocks, {size:,} bytes in {out}")
     return count, abstract_count
 
 
