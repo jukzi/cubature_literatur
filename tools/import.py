@@ -102,7 +102,7 @@ def convert(row, translations=None):
     for key, value in (("a",authors),("l",langs),("doi",doi),("u",unique_list(urls)),("kw",split(row.get("keywords"))),("msc",split(row.get("msc"))),("s",unique_list(ids)),("alt",alts)):
         if value:
             result[key] = value
-    for key, field in (("j","venue"),("k","kind"),("q","relevance")):
+    for key, field in (("j","venue"),("k","kind")):
         if clean(row.get(field)):
             result[key] = clean(row.get(field))
     return normalize_record(result)
@@ -145,6 +145,7 @@ def merge_record(old, new):
     for key in ("t", "o"):
         if new.get(key) and new[key] not in {old.get("t"), old.get("o")}:
             old["alt"] = unique_list([*old.get("alt", []), new[key]])
+    old.pop("q", None)
     return old
 
 

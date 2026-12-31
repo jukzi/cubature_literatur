@@ -29,7 +29,7 @@ class TableParser(HTMLParser):
         super().__init__();self.rows=[];self.headers=[];self.cells=0;self.anchors=[];self.buttons=0;self.scripts=[]
     def handle_starttag(self,tag,attrs):
         a=dict(attrs)
-        if tag=="tr" and "data-q" in a:self.rows.append(a)
+        if tag=="tr" and "id" in a:self.rows.append(a)
         if tag=="th":self.headers.append(a)
         if tag=="td":self.cells+=1
         if tag=="a":self.anchors.append(a)
@@ -125,7 +125,7 @@ class BibliographyTests(unittest.TestCase):
         row={"id":"abc1234","t":"A   title","o":"A title","tr":"source","alt":["A\n title","Other  title"]}
         self.assertEqual(normalize_record(row),{"id":"abc1234","t":"A title","tr":"source","alt":["Other title"]})
         self.assertEqual(clean_title("x < 2 and y > 3"),"x < 2 and y > 3")
-        self.assertEqual(normalize_record({"id":"abc1234","o":"Title","q":"MSC 65D30/65D32","msc":["65D30"]})["q"],"MSC match")
+        self.assertNotIn("q",normalize_record({"id":"abc1234","o":"Title","q":"MSC 65D30/65D32","msc":["65D30"]}))
     def test_direct_links_and_missing_title(self):
         row={"id":"abc1234","o":"数値積分法","doi":["10.1234/abc"],
              "u":["https://www.semanticscholar.org/paper/Example/abc","https://arxiv.org/abs/1234.5678"],

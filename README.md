@@ -6,9 +6,9 @@ The complete bibliographic table is built into a single static `all.html`. The s
 
 ## Data
 
-Each line of `data/publications-000001.jsonl`, `publications-000002.jsonl`, and so on is one publication JSON object. Shard numbering is independent of the stable random IDs. Existing records stay in their files; new records append to the final shard until the soft cap of 250 KiB, then open a fresh shard. Edits may grow a shard to 300 KiB; only excess records move to newly numbered shards. We permit at most one line exceeding 4096 bytes per shard. GitHub code search excludes files over 350 KiB or with multiple lines longer than 4096 bytes, and may truncate long lines to 1024 characters: site search remains complete. Legacy single-file inputs remain readable for migration. The imported collection includes automatically discovered candidates: a search match does not establish relevance, correctness or global completeness. Unknown optional fields are omitted. `data/search_audit.jsonl` records the queries, source counts, fetch status, date and failures; an incomplete query is not represented as fully exhausted.
+Each line of `data/publications-000001.jsonl`, `publications-000002.jsonl`, and so on is one publication JSON object. Shard numbering is independent of the stable random IDs. Existing records stay in their files; new records append to the final shard until the soft cap of 250 KiB, then open a fresh shard. Edits may grow a shard to 300 KiB; only excess records move to newly numbered shards. We permit at most one line exceeding 4096 bytes per shard. GitHub code search excludes files over 350 KiB or with multiple lines longer than 4096 bytes, and may truncate long lines to 1024 characters: site search remains complete. Legacy single-file inputs remain readable for migration. The imported collection includes automatically discovered candidates: a search match does not establish relevance, correctness or global completeness. Unknown optional fields are omitted. Heuristic search classifications belong in the search audit rather than the publication records. `data/search_audit.jsonl` records the queries, source counts, fetch status, date and failures; an incomplete query is not represented as fully exhausted.
 
-Publication fields have a fixed display-oriented order: `id,t,y,a,j,doi,u,o,l,tr,k,kw,msc,s,q,alt,ca`. Missing optional fields are omitted.
+Publication fields have a fixed display-oriented order: `id,t,y,a,j,doi,u,o,l,tr,k,kw,msc,s,alt,ca`. Missing optional fields are omitted.
 
 | Key | Meaning |
 |---|---|
@@ -25,7 +25,6 @@ Publication fields have a fixed display-oriented order: `id,t,y,a,j,doi,u,o,l,tr
 | `k` | Publication type. |
 | `kw`, `msc`, `alt` | Keywords, MSC codes and alternate source titles (arrays). |
 | `s` | Provider-qualified source IDs (array). |
-| `q` | Source relevance/verification label (e.g. `MSC match`); the classification codes themselves are stored only in `msc`. Not a proof of relevance. |
 | `ca` | Cubature Atlas status: `used`, `reviewed`, or `listed`; absent means not yet classified against the Atlas. |
 
 The similarly numbered `data/abstracts-000001.jsonl`, … files use `id`, `t` (abstract), optional `l` (abstract language), `s` (source and evidence) and `lic` (specific redistribution license). The text and license stay with the abstract. Missing English titles show “Translation pending” (`o` preserves the known title); the importer does not invent translations. English source titles and marked AI translations are filled progressively, starting with relevant and recent publications. Direct DOI, publisher and archive links take precedence over discovery-service links; underlying source identifiers and URLs remain searchable. Exact existing bilingual source metadata and an optional separately supplied translation map populate `t` and `tr`.

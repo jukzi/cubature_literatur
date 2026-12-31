@@ -4,9 +4,11 @@ import argparse
 import html
 import re
 import tempfile
+from collections import Counter
+import datetime
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from common import ROOT, publications, abstracts, write_publications, replace_publications, write_dataset, replace_dataset, dataset_paths, unique_list
+from common import ROOT, publications, abstracts, write_publications, replace_publications, write_dataset, replace_dataset, dataset_paths, unique_list, compact
 
 # Only bibliographic formatting markup; do not strip arbitrary <...> in math.
 TAG = re.compile(r"</?(?:i|b|em|strong|italic|bold|scp|small|span|roman|named-content|title|p|tex|formula|special|inline-formula|tex-math)(?:\s[^<>]*)?\s*/?>", re.I)
@@ -75,8 +77,7 @@ def clean_title(value):
 
 def normalize_record(row):
     row=dict(row)
-    if row.get("q") == "MSC 65D30/65D32":
-        row["q"] = "MSC match"
+    row.pop("q", None)
     # A rare broken Crossref title contains neighboring XML records. Prefer an
     # exact clean alternative already recorded for this identity, matching its tail.
     for key in ("t","o"):
@@ -105,9 +106,12 @@ def normalize_record(row):
 
 def run(data):
     changed=0
+    classifications=Counter()
     def rows():
         nonlocal changed
         for row in publications(data):
+            if row.get("q"):
+                classifications[row["q"]]+=1
             new=normalize_record(row)
             changed+=new!=row
             yield new
@@ -117,6 +121,10 @@ def run(data):
         if dataset_paths(data,"abstracts"):
             write_dataset(Path(tmp),abstracts(data),"abstracts",data)
             replace_dataset(Path(tmp),data,"abstracts")
+    if classifications and (data/"search_audit.jsonl").exists():
+        audit={"source":"legacy screening","query":"Remove per-publication heuristic search classifications","status":"complete","date":datetime.date.today().isoformat(),"retrieved":sum(classifications.values()),"classification_counts":dict(classifications)}
+        with (data/"search_audit.jsonl").open("a",encoding="utf-8") as file:
+            file.write(compact(audit)+"\n")
     print(f"Normalized {changed:,} publication records")
     return changed
 

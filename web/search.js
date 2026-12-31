@@ -2,8 +2,8 @@
 (() => {
   const table = document.querySelector("#publications");
   const form = document.querySelector("#filters");
-  const fields = ["q", "from", "to", "lang", "status"].map(id => document.getElementById(id));
-  const [query, from, to, language, status] = fields;
+  const fields = ["q", "from", "to", "lang"].map(id => document.getElementById(id));
+  const [query, from, to, language] = fields;
   const count = document.getElementById("count");
   const rows = table.querySelectorAll("tbody tr[id]");
   const total = rows.length;
@@ -95,11 +95,10 @@
     }
     return parts.join(" ");
   }
-  function matches(row, tokens, lo, hi, lang, quality) {
+  function matches(row, tokens, lo, hi, lang) {
     const year = Number(row.cells[1].textContent);
     if ((lo && (!year || year < lo)) || (hi && (!year || year > hi))) return false;
     if (lang && !(row.dataset.l || "unknown").split(" ").includes(lang)) return false;
-    if (quality && quality !== row.dataset.q) return false;
     if (tokens.length) {
       // Do not cache a duplicate search corpus: use text already in the HTML.
       // The abstract cell is excluded so loading it cannot change search results.
@@ -115,7 +114,7 @@
   function run(updateURL = true) {
     const mine = ++generation;
     const tokens = fold(query.value.trim()).split(/\s+/).filter(Boolean);
-    const lo = Number(from.value), hi = Number(to.value), lang = language.value, quality = status.selectedOptions[0]?.dataset.q || "";
+    const lo = Number(from.value), hi = Number(to.value), lang = language.value;
     if (updateURL) {
       const url = new URL(location.href);
       for (const field of fields) {
@@ -131,7 +130,7 @@
       const end = Math.min(index + 1200, total);
       for (; index < end; index++) {
         const row = rows[index];
-        const show = matches(row, tokens, lo, hi, lang, quality);
+        const show = matches(row, tokens, lo, hi, lang);
         if (row.hidden === show) row.hidden = !show;
         const detail = row.nextElementSibling;
         if (detail && detail.classList.contains("abstract-detail")) {

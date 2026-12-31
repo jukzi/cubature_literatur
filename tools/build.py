@@ -136,11 +136,10 @@ def provider_links(row):
     return " · ".join(rendered), " · ".join(label for label in sources if label not in represented), unique_list([*[source for source in row.get("s",[]) if source not in covered_ids], *suppressed])
 
 
-def render_row(row, block, status_codes=None, permalink_base=""):
+def render_row(row, block, permalink_base=""):
     rid = row["id"]
     year = str(row.get("y", ""))
     langs = row.get("l", [])
-    status = row.get("q", "unclassified")
     title = clean_title(row.get("t", ""))
     original = clean_title(row.get("o", ""))
     translation = row.get("tr", "")
@@ -153,7 +152,7 @@ def render_row(row, block, status_codes=None, permalink_base=""):
     # Preserve otherwise undisplayed identifiers, subjects and alternate titles.
     extras = unique_list([*row.get("alt", []), *row.get("kw", []), *row.get("msc", []), *remaining_ids, row.get("k", "")])
     extra = " ".join(x for x in extras if x not in {title, original, row.get("j")})
-    attributes = attr("id", rid) + attr("data-q", status_codes[status] if status_codes is not None else status)
+    attributes = attr("id", rid)
     if not title:
         attributes += attr("data-missing-en", "1")
     if langs:
@@ -172,11 +171,11 @@ def render_row(row, block, status_codes=None, permalink_base=""):
             f'<td>{src}<td>{escape(original)}</tr>\n')
 
 
-def options(values, codes=None):
-    return "".join(f'<option{attr("value",value)}{attr("data-q",codes[value]) if codes is not None else ""}>{escape(value)} ({count:,})</option>' for value,count in sorted(values.items()))
+def options(values):
+    return "".join(f'<option{attr("value",value)}>{escape(value)} ({count:,})</option>' for value,count in sorted(values.items()))
 
 
-def page_parts(template, count, languages, statuses, codes, canonical, all_count, recent):
+def page_parts(template, count, languages, canonical, all_count, recent):
     page_title = "Recent publications" if recent else "All publications"
     navigation = ('<a class="nav-link" href="all.html">All publications</a>' if recent
                   else '<a class="nav-link" href="./">Recent publications</a>')
@@ -186,7 +185,7 @@ def page_parts(template, count, languages, statuses, codes, canonical, all_count
              f"The complete collection of {all_count:,} records, including undated entries. Search the entire table here.")
     replacements = {
         "{{COUNT}}":f"{count:,}", "{{BASE_URL}}":escape(canonical,quote=True),
-        "{{LANGUAGES}}":options(languages), "{{STATUSES}}":options(statuses,codes),
+        "{{LANGUAGES}}":options(languages),
         "{{PAGE_TITLE}}":page_title, "{{NAVIGATION}}":navigation, "{{SCOPE}}":scope,
     }
     for key,value in replacements.items():
@@ -212,18 +211,16 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
         site = Path(temp) / "site"
         site.mkdir()
         mapping = abstract_blocks(abstract_records(data), site / "abstracts")
-        languages, statuses = Counter(), Counter()
+        languages = Counter()
         for row in publications(pub_path):
             languages.update(row.get("l", ["unknown"]))
-            statuses[row.get("q", "unclassified")] += 1
-        status_codes = {value: str(index) for index,value in enumerate(sorted(statuses),1)}
         template = (ROOT / "web/index.template.html").read_text(encoding="utf-8")
-        before, after = page_parts(template,count,languages,statuses,status_codes,base_url+"all.html",count,False)
+        before, after = page_parts(template,count,languages,base_url+"all.html",count,False)
         with (site / "all.html").open("w", encoding="utf-8", newline="\n") as file:
             file.write(before)
             # All records remain visible HTML on one page, without a JS index.
             for row in publications(pub_path):
-                file.write(render_row(row, mapping.get(row["id"]), status_codes))
+                file.write(render_row(row, mapping.get(row["id"])))
             file.write(after)
         # Bounded top-k selection, stable title/id ordering within each year.
         # Every row requires more than 40 bytes of markup, so no successful
@@ -231,23 +228,22 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
         # stay accessible in all.html, not the recent-by-year selection.
         recent_candidates = heapq.nsmallest(home_budget//40+1, (row for row in publications(pub_path) if row.get("y")), key=recent_key)
         recent_rows = []
-        recent_languages, recent_statuses = Counter(), Counter()
+        recent_languages = Counter()
         row_bytes = 0
         # Reserve a conservative upper bound for header/footer including every
-        # available language and status option, even if not on the home page.
-        b,a = page_parts(template,count,languages,statuses,status_codes,base_url,count,True)
+        # available language option, even if not on the home page.
+        b,a = page_parts(template,count,languages,base_url,count,True)
         overhead = len(b.encode("utf-8")) + len(a.encode("utf-8"))
         for row in recent_candidates:
-            rendered = render_row(row, mapping.get(row["id"]), status_codes, "all.html")
+            rendered = render_row(row, mapping.get(row["id"]), "all.html")
             size = len(rendered.encode("utf-8"))
             if row_bytes + size + overhead > home_budget:
                 break
             recent_rows.append(rendered)
             row_bytes += size
             recent_languages.update(row.get("l", ["unknown"]))
-            recent_statuses[row.get("q", "unclassified")] += 1
         recent_count = len(recent_rows)
-        before, after = page_parts(template,recent_count,recent_languages,recent_statuses,status_codes,base_url,count,True)
+        before, after = page_parts(template,recent_count,recent_languages,base_url,count,True)
         with (site / "index.html").open("w",encoding="utf-8",newline="\n") as file:
             file.write(before)
             file.writelines(recent_rows)

@@ -35,16 +35,15 @@ class Row extends Element {
 }
 (async () => {
   const block = "0123456789abcdef0123";
-  const first=new Row("xGhz2sF",{l:"en",q:"1",k:"orthogonal weights",b:block},["Gaussian quadrature","1964","Ada Example","DOI (Crossref)",""]);
-  const second=new Row("abC1234",{l:"ja",q:"2"},["","1980","鈴木 一郎","Source","数値積分法"]);
+  const first=new Row("xGhz2sF",{l:"en",k:"orthogonal weights",b:block},["Gaussian quadrature","1964","Ada Example","DOI (Crossref)",""]);
+  const second=new Row("abC1234",{l:"ja"},["","1980","鈴木 一郎","Source","数値積分法"]);
   first.nextElementSibling=second;
   const doi=new Element("a","DOI (Crossref)");doi.setAttribute("href","https://doi.org/10.1234/abc");first.cells[3].append(doi);
   const table=new Element("table");table.tHead={rows:[new Element("tr")]};
   for (const label of ["Title (EN)","Year","Authors","Source (link)","Original Title"]) table.tHead.rows[0].append(new Element("th",label));
   const tbody=new Element("tbody");tbody.append(first);tbody.append(second);table.tBodies=[tbody];
   table.querySelectorAll = selector => selector.includes("data-b") ? [first] : [first,second];
-  const fields={};for(const id of ["q","from","to","lang","status"])fields[id]=Object.assign(new Element("input"),{id,value:""});
-  fields.status.selectedOptions=[{dataset:{q:""}}];
+  const fields={};for(const id of ["q","from","to","lang"])fields[id]=Object.assign(new Element("input"),{id,value:""});
   fields.count=new Element("p");fields.filters=new Element("form");fields.filters.hidden=true;
   const document={querySelector:s=>s==="#publications"?table:fields.filters,getElementById:id=>fields[id],createElement:tag=>tag==="tr"?new Row("",{},[]):new Element(tag),createTextNode:text=>new Element("text",text),createDocumentFragment:()=>new Element("fragment")};
   let requests=0;
@@ -54,8 +53,7 @@ class Row extends Element {
   fields.q.value="crossref:10.1234/abc";fields.filters.events.input();assert.equal(first.hidden,false);assert.equal(second.hidden,true);
   fields.q.value="orthogonal weights";fields.filters.events.input();assert.equal(first.hidden,false);assert.equal(second.hidden,true);
   fields.q.value="";fields.from.value="1970";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(second.hidden,false);
-  fields.from.value="";fields.status.value="title match";fields.status.selectedOptions=[{dataset:{q:"1"}}];fields.filters.events.input();assert.equal(first.hidden,false);assert.equal(second.hidden,true);
-  fields.status.value="";fields.status.selectedOptions=[{dataset:{q:""}}];fields.q.value="";fields.filters.events.reset();assert.equal(first.hidden,false);assert.equal(second.hidden,false);
+  fields.from.value="";fields.filters.events.reset();assert.equal(first.hidden,false);assert.equal(second.hidden,false);
   const link=first.cells[5].children[0];await table.events.click({target:link,preventDefault(){}});
   assert.equal(requests,1);const detail=first.nextElementSibling;const body=detail.cells[0].firstElementChild;assert.equal(body.textContent,"<script>literal text</script>");assert.equal(detail.hidden,false);
   await table.events.click({target:link,preventDefault(){}});assert.equal(detail.hidden,true);
@@ -66,5 +64,5 @@ class Row extends Element {
   yearSort.events.click();assert.deepEqual(tbody.children.map(c=>c.id),[first.id,detail.id,second.id]);
   assert.equal(table.tHead.rows[0].children[1].attributes["aria-sort"],"ascending");
   fields.lang.value="ja";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(detail.hidden,true);assert.equal(second.hidden,false);
-  console.log("DOM contract: multilingual, DOI/source, keyword, year and status filtering, generated abstract links, lazy/cache fetch, literal text, visibility OK");
+  console.log("DOM contract: multilingual, DOI/source, keyword, year filtering, generated abstract links, lazy/cache fetch, literal text, visibility OK");
 })().catch(err=>{console.error(err);process.exitCode=1;});
