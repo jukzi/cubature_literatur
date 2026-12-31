@@ -10,7 +10,7 @@ import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
 from common import compact, records, validate_pub, validate_abstract, publications, dataset_paths, write_publications, SOFT_BYTES, HARD_BYTES
-from build import build, abstract_blocks, render_row
+from build import build, abstract_blocks, render_row, source_entries
 from audit_atlas import match_atlas, keys, query_counts
 from validate import validate
 from normalize_titles import clean_title, normalize_record
@@ -26,9 +26,10 @@ def write_csv(path, rows):
 
 class TableParser(HTMLParser):
     def __init__(self):
-        super().__init__();self.rows=[];self.headers=[];self.cells=0;self.anchors=[];self.buttons=0;self.scripts=[]
+        super().__init__();self.rows=[];self.headers=[];self.cells=0;self.anchors=[];self.buttons=0;self.scripts=[];self.source_ids=[]
     def handle_starttag(self,tag,attrs):
         a=dict(attrs)
+        if tag=="table":self.source_ids=a.get("data-sources","").split()
         if tag=="tr" and "id" in a:self.rows.append(a)
         if tag=="th":self.headers.append(a)
         if tag=="td":self.cells+=1
@@ -64,8 +65,17 @@ class BibliographyTests(unittest.TestCase):
         self.assertIn('https://example.org/path/all.html',(out/"sitemap.xml").read_text())
         self.assertEqual(sum("data-b" in r for r in parser.rows),1)
         self.assertNotIn("A private-looking",index);self.assertIn("数値積分法",index)
-        self.assertTrue(any(a.get("href")=="https://example.org/p?x=1&z=2" for a in parser.anchors))
-        self.assertIn("DOI (Crossref)",index);self.assertNotIn("crossref:10.1234/abc",index)
+        self.assertFalse(any(a.get("href")=="https://example.org/p?x=1&z=2" for a in parser.anchors))
+        self.assertNotIn("DOI (Crossref)",index);self.assertIn("10.1234/abc",index)
+        self.assertEqual(sum("data-s" in r for r in parser.rows),2)
+        for attrs in [*parser.rows,*hp.rows]:
+            source = out/"sources"/(parser.source_ids[int(attrs["data-s"])]+".json")
+            self.assertLessEqual(source.stat().st_size,100000)
+            item = json.loads(source.read_text())[attrs["id"]]
+            self.assertTrue(item["u"])
+        links=[link for path in (out/"sources").glob("*.json") for entry in json.loads(path.read_text()).values() for link in entry.get("u",[])]
+        self.assertIn(["https://example.org/p?x=1&z=2","example.org"],links)
+        self.assertIn(["https://doi.org/10.1234/abc","DOI (Crossref)"],links)
         p=next((out/"abstracts").glob("*.json"));self.assertLessEqual(p.stat().st_size,100000)
         r=next(iter(json.loads(p.read_text()).values()));self.assertIn("<script>",r["t"])
         self.assertEqual(r["lic"],"CC0-1.0")
@@ -140,17 +150,20 @@ class BibliographyTests(unittest.TestCase):
         row={"id":"abc1234","o":"数値積分法","doi":["10.1234/abc"],
              "u":["https://www.semanticscholar.org/paper/Example/abc","https://arxiv.org/abs/1234.5678"],
              "s":["semantic_scholar:abc","crossref:10.1234/abc","openaire:xyz","openalex:https://openalex.org/W123"]}
-        html=render_row(row,None)
+        html=render_row(row,None,source_block=0)
         self.assertIn("<td><td>",html);self.assertNotIn("data-missing-en",html)
-        self.assertIn("href=https://doi.org/10.1234/abc",html)
-        self.assertIn("href=https://arxiv.org/abs/1234.5678",html)
-        self.assertNotIn("href=https://www.semanticscholar.org",html)
+        self.assertNotIn("https://",html);self.assertIn("data-s=0",html)
+        source=next(source_entries([row]))
+        urls=[link[0] for link in source["u"]]
+        self.assertIn("https://doi.org/10.1234/abc",urls)
+        self.assertIn("https://arxiv.org/abs/1234.5678",urls)
+        self.assertFalse(any("semanticscholar.org" in url or "openalex.org" in url for url in urls))
         self.assertNotIn("semantic_scholar:abc",html)
-        self.assertNotIn("<small>OpenAIRE",html);self.assertNotIn("<small>OpenAlex",html)
-        no_link=render_row({"id":"abc1234","o":"Title","s":["openaire:xyz"],"j":"Journal title"},None)
-        self.assertNotIn("<small>OpenAIRE",no_link);self.assertIn("<small>Journal title</small>",no_link)
-        fallback=render_row({"id":"abc1234","o":"Title","s":["semantic_scholar:abc"]},None)
-        self.assertIn("href=https://www.semanticscholar.org/paper/abc",fallback)
+        no_link=next(source_entries([{"id":"abc1234","o":"Title","s":["openaire:xyz"],"j":"Journal title"}]))
+        self.assertEqual(no_link,{"id":"abc1234","j":"Journal title"})
+        self.assertNotIn("Journal title",render_row(no_link,None))
+        fallback=next(source_entries([{"id":"abc1234","o":"Title","s":["semantic_scholar:abc"]}]))
+        self.assertEqual(fallback["u"][0][0],"https://www.semanticscholar.org/paper/abc")
     def test_insecure_links_rejected(self):
         for url in ("javascript:alert(1)","https://user:pass@example.org/","https://example.org/\nabc"):
             with self.assertRaises(ValueError):validate_pub(dict(id="abc1234",o="Title",u=[url]))

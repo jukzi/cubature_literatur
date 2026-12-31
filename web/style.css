@@ -19,10 +19,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 840px; }
 th { text-align: left; background: var(--subtle); position: sticky; top: 0; }
-th:nth-child(1) { width: 30%; }
+th:nth-child(1) { width: 34%; }
 th:nth-child(2) { width: 6%; }
 th:nth-child(3) { width: 19%; }
-th:nth-child(4) { width: 20%; }
+th:nth-child(4) { width: 10%; }
 th:nth-child(5) { width: 25%; }
 th:nth-child(6) { width: 6%; }
 th,td { padding: .38rem .55rem; border-bottom: 1px solid var(--border); vertical-align: top; }
@@ -45,3 +45,5 @@ th[aria-sort="descending"] .sort-heading::after { content: " ↓"; color: var(--
 
 #publications tbody tr[id]:not(.abstract-detail) td:first-child:empty::after { content: "Translation pending"; color: var(--muted); font-size: .78rem; }
 .sort-heading:disabled { cursor: default; opacity: .8; }
+
+.source-body { margin-top: .25rem; }

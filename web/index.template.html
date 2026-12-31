@@ -17,7 +17,7 @@
     <nav aria-label="Bibliography pages">{{NAVIGATION}} <a href="https://jukzi.github.io/cubature_atlas/">Cubature Atlas</a></nav>
     <h2>{{PAGE_TITLE}}</h2>
     <p>{{SCOPE}}</p>
-    <p>A growing, multilingual bibliography of numerical integration and related research. Search by title, author, year, language and bibliographic source. Entries include links to their publications where available; abstracts are shown on request when redistribution is permitted.</p>
+    <p>A growing, multilingual bibliography of numerical integration and related research. Search by title, author, year, language, subject and DOI. Sources, journals and licensed abstracts are loaded only when opened.</p>
     <p class="note">This collection includes automatically discovered candidates. Their relevance and metadata have not all been reviewed individually. English titles are being completed using original source metadata and clearly labeled AI translations.</p>
   </header>
   <form id="filters" class="filters" hidden role="search">
@@ -28,10 +28,10 @@
     <button id="clear" type="reset">Clear</button>
   </form>
   <p id="count" data-total="{{TOTAL}}" role="status" aria-live="polite">{{COUNT}} publications</p>
-  <p class="note">Click a column heading to sort. Year links identify permanent publication anchors.</p>
-  <noscript><p>All publications are shown below. Enable JavaScript for sorting, filters and on-demand abstracts.</p></noscript>
+  <p class="note">Click a sortable column heading to sort. Source details are not part of the initial search or sort. Year links identify permanent publication anchors.</p>
+  <noscript><p>All publications are shown below. Enable JavaScript for sorting, filters and on-demand sources and abstracts.</p></noscript>
   <div class="table-scroll">
-    <table id="publications">
+    <table id="publications" data-sources="{{SOURCE_BLOCKS}}">
       <thead><tr><th scope="col">Title (EN)</th><th scope="col">Year</th><th scope="col">Authors</th><th scope="col">Source (link)</th><th scope="col">Original Title</th></tr></thead>
       <tbody><script src="search.js"></script>{{ROWS}}</tbody>
     </table>

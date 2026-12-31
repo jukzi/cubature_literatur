@@ -6,6 +6,7 @@
   const [query, from, to, language] = fields;
   const count = document.getElementById("count");
   const tbody = table.tBodies[0];
+  const sourceIds = (table.dataset.sources || "").split(" ");
   const rows = [];
   let loading = document.readyState === "loading" && typeof MutationObserver !== "undefined";
   const expected = Number(count.dataset.total) || 0;
@@ -31,11 +32,22 @@
     link.setAttribute("aria-expanded", "false");
     cell.append(link);
   }
+  function addSourceLink(row) {
+    if (!row.dataset.s) return;
+    const link = document.createElement("a");
+    link.href = `#source-${row.id}`;
+    link.className = "source-link";
+    link.textContent = "Show";
+    link.setAttribute("aria-expanded", "false");
+    row.cells[3].append(link);
+  }
   // Sort the existing DOM, preserving filters, links and opened abstracts.
   const collator = new Intl.Collator("en", {numeric: true, sensitivity: "base"});
   const headings = [...table.tHead.rows[0].children];
   let sortColumn = -1, sortAscending = true;
   headings.forEach((heading, column) => {
+    // Source text is deliberately absent until expanded.
+    if (column === 3) return;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "sort-heading";
@@ -73,49 +85,21 @@
   let generation = 0;
   let timer;
   const fold = value => value.normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase();
-  // Recover searchable source and DOI identifiers from actual links instead
-  // of storing them again in each row. Preserve provider:id queries too.
-  const providers = Object.entries({"arXiv":"arxiv", "Crossref":"crossref", "OpenAlex":"openalex", "zbMATH Open":"zbmath", "DataCite":"datacite", "Semantic Scholar":"semantic_scholar", "J-STAGE (JST)":"jstage", "CiNii Research":"cinii", "OpenAIRE":"openaire", "HAL":"hal", "Cubature Atlas":"atlas"});
-  function linkSearch(cell) {
-    const parts = [];
-    for (const link of cell.querySelectorAll("a[href]")) {
-      const href = link.getAttribute("href");
-      let decoded = href;
-      try { decoded = decodeURIComponent(href); } catch { /* malformed encoding: retain raw URL */ }
-      parts.push(href, decoded);
-      for (const [label, provider] of providers) {
-        if (!link.textContent.includes(label)) continue;
-        let identifier = decoded;
-        if (provider === "crossref" || provider === "datacite") {
-          if (decoded.startsWith("https://doi.org/")) identifier = decoded.slice(16);
-        } else if (provider === "arxiv") {
-          if (decoded.startsWith("https://arxiv.org/abs/")) identifier = decoded.slice(22);
-        } else if (provider === "semantic_scholar") {
-          if (decoded.startsWith("https://www.semanticscholar.org/paper/")) identifier = decoded.split("/").at(-1);
-        }
-        parts.push(`${provider}:${identifier}`, `${provider}:${decoded}`);
-      }
-    }
-    return parts.join(" ");
-  }
   function matches(row, tokens, lo, hi, lang) {
     const year = Number(row.cells[1].textContent);
     if ((lo && (!year || year < lo)) || (hi && (!year || year > hi))) return false;
     if (lang && !(row.dataset.l || "unknown").split(" ").includes(lang)) return false;
     if (tokens.length) {
-      // Do not cache a duplicate search corpus: use text already in the HTML.
-      // The abstract cell is excluded so loading it cannot change search results.
-      const text = [...row.cells].slice(0, 5).map(cell => cell.textContent).join(" ") + " " + (row.dataset.k || "");
+      // Source and abstract content is excluded even after expansion, so
+      // search results remain independent of which records were opened.
+      const text = [0,1,2,4].map(i => row.cells[i].textContent).join(" ") + " " + (row.dataset.k || "");
       const folded = fold(text);
-      if (!tokens.every(token => folded.includes(token))) {
-        const linked = fold(linkSearch(row.cells[3]));
-        if (!tokens.every(token => folded.includes(token) || linked.includes(token))) return false;
-      }
+      if (!tokens.every(token => folded.includes(token))) return false;
     }
     return true;
   }
   function state() {
-    return {tokens: fold(query.value.trim()).split(/\s+/).filter(Boolean),
+    return {tokens: fold(query.value.trim()).split(/\s+/).filter(Boolean).map(token => token.replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|(?:doi|crossref|datacite):)(?=10\.)/, "")),
       lo: Number(from.value), hi: Number(to.value), lang: language.value};
   }
   function apply(row, criteria) {
@@ -139,6 +123,7 @@
     if (registered.has(row) || row.cells.length < 5) return;
     registered.add(row);
     rows.push(row);
+    addSourceLink(row);
     addAbstractLink(row);
     if (apply(row,criteria) && !filtering) visibleCount++;
   }
@@ -205,7 +190,7 @@
         if (!row.classList.contains("abstract-detail")) register(row,criteria);
       }
       loading = false;
-      headings.forEach(h => { h.firstElementChild.disabled = false; });
+      headings.forEach((h, i) => { if (i !== 3) h.firstElementChild.disabled = false; });
       if (!filtering) updateCount();
     }, {once:true});
     updateCount();
@@ -216,17 +201,76 @@
   }
 
   const blocks = new Map();
-  function getBlock(id) {
-    if (!/^[0-9a-f]{20}$/.test(id)) return Promise.reject(Error("Invalid abstract block ID"));
-    if (!blocks.has(id)) {
-      blocks.set(id, fetch(`abstracts/${id}.json`).then(response => {
+  function getBlock(kind, id) {
+    if (!/^[0-9a-f]{20}$/.test(id)) return Promise.reject(Error("Invalid block ID"));
+    const key = `${kind}/${id}`;
+    if (!blocks.has(key)) {
+      blocks.set(key, fetch(`${key}.json`).then(response => {
         if (!response.ok) throw Error(`HTTP ${response.status}`);
         return response.json();
-      }).catch(error => { blocks.delete(id); throw error; }));
+      }).catch(error => { blocks.delete(key); throw error; }));
     }
-    return blocks.get(id);
+    return blocks.get(key);
+  }
+  async function toggleSource(link) {
+    if (link.dataset.loading === "yes") return;
+    const row = link.closest("tr");
+    const cell = row.cells[3];
+    let body = cell.children[1];
+    if (!body) {
+      body = document.createElement("div");
+      body.className = "source-body";
+      body.id = `source-${row.id}`;
+      cell.append(body);
+      link.setAttribute("aria-controls", body.id);
+    }
+    if (link.getAttribute("aria-expanded") === "true") {
+      body.hidden = true;
+      link.textContent = "Show";
+      link.setAttribute("aria-expanded", "false");
+      return;
+    }
+    link.setAttribute("aria-expanded", "true");
+    body.hidden = false;
+    if (body.dataset.loaded !== "yes") {
+      link.dataset.loading = "yes";
+      link.textContent = "Loading…";
+      body.textContent = "";
+      try {
+        const block = await getBlock("sources", sourceIds[Number(row.dataset.s)]);
+        if (!Object.hasOwn(block, row.id)) throw Error("Missing source");
+        const entry = block[row.id];
+        for (const [url, label] of entry.u || []) {
+          // Defense in depth: no HTML injection or non-HTTP(S) URLs.
+          const parsed = new URL(url);
+          if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) continue;
+          const anchor = document.createElement("a");
+          anchor.href = url;
+          anchor.textContent = label;
+          if (body.children.length) body.append(document.createTextNode(" · "));
+          body.append(anchor);
+        }
+        if (typeof entry.j === "string") {
+          const venue = document.createElement("small");
+          venue.textContent = entry.j;
+          body.append(venue);
+        }
+        body.dataset.loaded = "yes";
+      } catch (error) {
+        body.textContent = "Source unavailable. Close and reopen to retry.";
+      } finally {
+        link.dataset.loading = "no";
+      }
+    }
+    link.textContent = "Hide";
   }
   table.addEventListener("click", async event => {
+    const source = event.target.closest("a.source-link");
+    if (source) {
+      event.preventDefault();
+      await toggleSource(source);
+      return;
+    }
     const link = event.target.closest("a.abstract-link");
     if (!link) return;
     event.preventDefault();
@@ -258,7 +302,7 @@
       link.dataset.loading = "yes";
       link.textContent = "Loading…";
       try {
-        const block = await getBlock(link.dataset.block);
+        const block = await getBlock("abstracts", link.dataset.block);
         if (!Object.hasOwn(block, link.dataset.id)) throw Error("Missing abstract");
         const entry = block[link.dataset.id];
         if (typeof entry.t !== "string") throw Error("Invalid abstract");
