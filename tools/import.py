@@ -14,6 +14,7 @@ from pathlib import Path
 import shutil
 from common import abstracts as abstract_records, dataset_paths, write_dataset, replace_dataset, HARD_BYTES, publications, publication_paths, write_publications, replace_publications, ROOT, DOI, CC, compact, records, validate_pub, validate_abstract, valid_url, identities, fallback_keys, unique_list, norm
 from validate import validate
+from normalize_titles import clean_title, normalize_record
 
 ALPHABET = string.ascii_letters + string.digits
 LANG = {"english":"en", "german":"de", "french":"fr", "russian":"ru", "japanese":"ja", "chinese":"zh", "spanish":"es", "italian":"it", "portuguese":"pt", "polish":"pl", "czech":"cs", "korean":"ko", "dutch":"nl", "romanian":"ro", "danish":"da", "bulgarian":"bg", "ukrainian":"uk", "catalan":"ca", "latin":"la", "undetermined":"und"}
@@ -101,10 +102,10 @@ def convert(row, translations=None):
     for key, value in (("a",authors),("l",langs),("doi",doi),("u",unique_list(urls)),("kw",split(row.get("keywords"))),("msc",split(row.get("msc"))),("s",unique_list(ids)),("alt",alts)):
         if value:
             result[key] = value
-    for key, field in (("j","venue"),("k","kind"),("q","relevance")):
+    for key, field in (("j","venue"),("k","kind")):
         if clean(row.get(field)):
             result[key] = clean(row.get(field))
-    return result
+    return normalize_record(result)
 
 
 def abstract_for(row, rid, licenses=None):
@@ -144,6 +145,7 @@ def merge_record(old, new):
     for key in ("t", "o"):
         if new.get(key) and new[key] not in {old.get("t"), old.get("o")}:
             old["alt"] = unique_list([*old.get("alt", []), new[key]])
+    old.pop("q", None)
     return old
 
 

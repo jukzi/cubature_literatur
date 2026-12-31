@@ -18,19 +18,18 @@
     <h2>{{PAGE_TITLE}}</h2>
     <p>{{SCOPE}}</p>
     <p>A growing, multilingual bibliography of numerical integration and related research. Search by title, author, year, language and bibliographic source. Entries include links to their publications where available; abstracts are shown on request when redistribution is permitted.</p>
-    <p class="note">This collection includes automatically discovered candidates. Their relevance and metadata have not all been reviewed individually. A missing English title is not a translation claim.</p>
+    <p class="note">This collection includes automatically discovered candidates. Their relevance and metadata have not all been reviewed individually. English titles are being completed using original source metadata and clearly labeled AI translations.</p>
   </header>
   <form id="filters" class="filters" hidden role="search">
     <label class="text-search">Search <input id="q" type="search" placeholder="Title, author, DOI, subject…" autocomplete="off"></label>
     <label>From year <input id="from" type="number" min="1" max="9999" placeholder="Any"></label>
     <label>To year <input id="to" type="number" min="1" max="9999" placeholder="Any"></label>
     <label>Language <select id="lang"><option value="">All</option>{{LANGUAGES}}</select></label>
-    <label>Relevance <select id="status"><option value="">All</option>{{STATUSES}}</select></label>
     <button id="clear" type="reset">Clear</button>
   </form>
   <p id="count" role="status" aria-live="polite">{{COUNT}} publications</p>
-  <p class="note">Year links identify permanent publication anchors.</p>
-  <noscript><p>All publications are shown below. Enable JavaScript for filters and on-demand abstracts.</p></noscript>
+  <p class="note">Click a column heading to sort. Year links identify permanent publication anchors.</p>
+  <noscript><p>All publications are shown below. Enable JavaScript for sorting, filters and on-demand abstracts.</p></noscript>
   <div class="table-scroll">
     <table id="publications">
       <thead><tr><th scope="col">Title (EN)</th><th scope="col">Year</th><th scope="col">Authors</th><th scope="col">Source (link)</th><th scope="col">Original Title</th></tr></thead>

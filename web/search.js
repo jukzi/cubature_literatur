@@ -2,8 +2,8 @@
 (() => {
   const table = document.querySelector("#publications");
   const form = document.querySelector("#filters");
-  const fields = ["q", "from", "to", "lang", "status"].map(id => document.getElementById(id));
-  const [query, from, to, language, status] = fields;
+  const fields = ["q", "from", "to", "lang"].map(id => document.getElementById(id));
+  const [query, from, to, language] = fields;
   const count = document.getElementById("count");
   const rows = table.querySelectorAll("tbody tr[id]");
   const total = rows.length;
@@ -28,6 +28,45 @@
       cell.append(link);
     }
   }
+  // Sort the existing DOM, preserving filters, links and opened abstracts.
+  const collator = new Intl.Collator("en", {numeric: true, sensitivity: "base"});
+  const headings = [...table.tHead.rows[0].children];
+  const tbody = table.tBodies[0];
+  let sortColumn = -1, sortAscending = true;
+  headings.forEach((heading, column) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "sort-heading";
+    button.textContent = heading.textContent;
+    heading.replaceChildren(button);
+    button.addEventListener("click", () => {
+      sortAscending = sortColumn === column ? !sortAscending : column !== 1;
+      sortColumn = column;
+      headings.forEach((h, i) => h.setAttribute("aria-sort",
+        i === column ? (sortAscending ? "ascending" : "descending") : "none"));
+      const sortable = Array.from(rows, (row, index) => {
+        const cell = row.cells[column];
+        let key = cell?.textContent.trim() || "";
+        if (column === 1) key = Number(row.cells[1].textContent) || "";
+        if (column === 0 && row.dataset.missingEn === "1") key = "";
+        if (column === 5) key = row.dataset.b ? "1" : "";
+        const next = row.nextElementSibling;
+        return {row, index, key, detail: next?.classList.contains("abstract-detail") ? next : null};
+      });
+      sortable.sort((a, b) => {
+        // Unknown/empty values belong after known values in both directions.
+        if (a.key === "" || b.key === "") return (a.key === "") - (b.key === "") || a.index - b.index;
+        const cmp = column === 1 ? a.key - b.key : collator.compare(a.key, b.key);
+        return (sortAscending ? cmp : -cmp) || a.index - b.index;
+      });
+      const fragment = document.createDocumentFragment();
+      for (const {row, detail} of sortable) {
+        fragment.append(row);
+        if (detail) fragment.append(detail);
+      }
+      tbody.append(fragment);
+    });
+  });
   let generation = 0;
   let timer;
   const fold = value => value.normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase();
@@ -56,11 +95,10 @@
     }
     return parts.join(" ");
   }
-  function matches(row, tokens, lo, hi, lang, quality) {
+  function matches(row, tokens, lo, hi, lang) {
     const year = Number(row.cells[1].textContent);
     if ((lo && (!year || year < lo)) || (hi && (!year || year > hi))) return false;
     if (lang && !(row.dataset.l || "unknown").split(" ").includes(lang)) return false;
-    if (quality && quality !== row.dataset.q) return false;
     if (tokens.length) {
       // Do not cache a duplicate search corpus: use text already in the HTML.
       // The abstract cell is excluded so loading it cannot change search results.
@@ -76,7 +114,7 @@
   function run(updateURL = true) {
     const mine = ++generation;
     const tokens = fold(query.value.trim()).split(/\s+/).filter(Boolean);
-    const lo = Number(from.value), hi = Number(to.value), lang = language.value, quality = status.selectedOptions[0]?.dataset.q || "";
+    const lo = Number(from.value), hi = Number(to.value), lang = language.value;
     if (updateURL) {
       const url = new URL(location.href);
       for (const field of fields) {
@@ -92,7 +130,7 @@
       const end = Math.min(index + 1200, total);
       for (; index < end; index++) {
         const row = rows[index];
-        const show = matches(row, tokens, lo, hi, lang, quality);
+        const show = matches(row, tokens, lo, hi, lang);
         if (row.hidden === show) row.hidden = !show;
         const detail = row.nextElementSibling;
         if (detail && detail.classList.contains("abstract-detail")) {
