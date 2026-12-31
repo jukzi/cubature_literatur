@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{PAGE_TITLE}} · Quadrature and cubature bibliography</title>
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Search publications about quadrature, cubature and numerical integration, across all years and languages.">
+  <link rel="canonical" href="{{BASE_URL}}">
+  <link rel="stylesheet" href="style.css">
+  <script src="search.js" defer></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Quadrature and cubature bibliography</h1>
+    <nav aria-label="Bibliography pages">{{NAVIGATION}} <a href="https://jukzi.github.io/cubature_atlas/">Cubature Atlas</a></nav>
+    <h2>{{PAGE_TITLE}}</h2>
+    <p>{{SCOPE}}</p>
+    <p>A growing, multilingual bibliography of numerical integration and related research. Search by title, author, year, language and bibliographic source. Entries include links to their publications where available; abstracts are shown on request when redistribution is permitted.</p>
+    <p class="note">This collection includes automatically discovered candidates. Their relevance and metadata have not all been reviewed individually. A missing English title is not a translation claim.</p>
+  </header>
+  <form id="filters" class="filters" hidden role="search">
+    <label class="text-search">Search <input id="q" type="search" placeholder="Title, author, DOI, subject…" autocomplete="off"></label>
+    <label>From year <input id="from" type="number" min="1" max="9999" placeholder="Any"></label>
+    <label>To year <input id="to" type="number" min="1" max="9999" placeholder="Any"></label>
+    <label>Language <select id="lang"><option value="">All</option>{{LANGUAGES}}</select></label>
+    <label>Relevance <select id="status"><option value="">All</option>{{STATUSES}}</select></label>
+    <button id="clear" type="reset">Clear</button>
+  </form>
+  <p id="count" role="status" aria-live="polite">{{COUNT}} publications</p>
+  <p class="note">Year links identify permanent publication anchors.</p>
+  <noscript><p>All publications are shown below. Enable JavaScript for filters and on-demand abstracts.</p></noscript>
+  <div class="table-scroll">
+    <table id="publications">
+      <thead><tr><th scope="col">Title (EN)</th><th scope="col">Year</th><th scope="col">Authors</th><th scope="col">Source (link)</th><th scope="col">Original Title</th></tr></thead>
+      <tbody>{{ROWS}}</tbody>
+    </table>
+  </div>
+  <footer>
+    <h2>Data sources and rights</h2>
+    <p>Bibliographic data is collected from <a href="https://zbmath.org/">zbMATH Open</a> (CC BY-SA 4.0), <a href="https://openalex.org/">OpenAlex</a>, <a href="https://www.crossref.org/">Crossref</a>, <a href="https://arxiv.org/">arXiv</a>, <a href="https://datacite.org/">DataCite</a>, <a href="https://www.semanticscholar.org/">Semantic Scholar</a>, <a href="https://hal.science/">HAL</a>, <a href="https://cir.nii.ac.jp/">CiNii Research</a>, <a href="https://www.openaire.eu/">OpenAIRE</a>, <a href="https://www.jstage.jst.go.jp/">J-STAGE</a> (metadata provided by JST), and the <a href="https://jukzi.github.io/cubature_atlas/">Cubature Atlas</a>. Thank you to arXiv for use of its open access interoperability.</p>
+    <p>Abstracts retain separate source and license information. Original publications and third-party data may have their own rights. See the <a href="https://github.com/jukzi/cubature_literatur">repository</a> and its search audit for coverage and data details.</p>
+  </footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,70 @@
+# Quadrature and cubature bibliography
+
+A growing multilingual bibliography of research on quadrature, cubature and numerical integration. [Open the website](https://jukzi.github.io/cubature_literatur/). [Explore the cubature formulas in the Cubature Atlas](https://jukzi.github.io/cubature_atlas/).
+
+The complete bibliographic table is built into a single static `all.html`. The small `index.html` displays the newest dated records (newest year first, deterministic title/ID order) up to 1.8 MB uncompressed; its prominent **All publications** link opens the complete corpus. There are exactly two HTML pages, both readable without JavaScript and searchable with JavaScript. No separate title/search index, pagination or framework is used. Abstracts are split at build time into JSON blocks of at most 100,000 UTF-8 bytes and fetched on demand. A full table necessarily has a larger initial download and rendering cost as the collection grows.
+
+## Data
+
+Each line of `data/publications-000001.jsonl`, `publications-000002.jsonl`, and so on is one publication JSON object. Shard numbering is independent of the stable random IDs. Existing records stay in their files; new records append to the final shard until the soft cap of 250 KiB, then open a fresh shard. Edits may grow a shard to 300 KiB; only excess records move to newly numbered shards. We permit at most one line exceeding 4096 bytes per shard. GitHub code search excludes files over 350 KiB or with multiple lines longer than 4096 bytes, and may truncate long lines to 1024 characters: site search remains complete. Legacy single-file inputs remain readable for migration. The imported collection includes automatically discovered candidates: a search match does not establish relevance, correctness or global completeness. Unknown optional fields are omitted. `data/search_audit.jsonl` records the queries, source counts, fetch status, date and failures; an incomplete query is not represented as fully exhausted.
+
+Publication fields:
+
+| Key | Meaning |
+|---|---|
+| `id` | Stable, case-sensitive random Base62 identifier (initially seven characters, collision-checked, not derived from title/DOI). |
+| `t` | English title when available. |
+| `tr` | Origin/provenance of the English title, including explicitly marked AI translations. |
+| `o` | Original title, when different or English unavailable. |
+| `a` | Author names as an array, preserving source order. |
+| `y` | Year as integer. |
+| `l` | Language codes (array). |
+| `j` | Journal or publisher. |
+| `doi` | DOI identifiers (array, since some source records describe multiple versions). |
+| `u` | Source URLs, in addition to generated DOI links. |
+| `k` | Publication type. |
+| `kw`, `msc`, `alt` | Keywords, MSC codes and alternate source titles (arrays). |
+| `s` | Provider-qualified source IDs (array). |
+| `q` | Source relevance/verification label, not a proof of relevance. |
+| `ca` | Cubature Atlas status: `used`, `reviewed`, or `listed`; absent means not yet classified against the Atlas. |
+
+The similarly numbered `data/abstracts-000001.jsonl`, … files use `id`, `t` (abstract), optional `l` (abstract language), `s` (source and evidence) and `lic` (specific redistribution license). The text and license stay with the abstract. A missing English title is intentionally blank (`o` preserves the known title); the importer does not invent translations. Exact existing bilingual source metadata and an optional separately supplied translation map populate `t` and `tr`.
+
+See `schema.json` and `tools/validate.py` for record and cross-record constraints. The Git repository keeps only source data and software; `dist/` is generated and ignored. Neither full-paper PDF files nor raw provider results are published.
+
+## Cubature Atlas review tracking
+
+The optional `ca` field and `data/atlas_audit.jsonl` track whether a publication is already used by the Cubature Atlas, explicitly tried/reviewed, or merely listed. The audit is keyed by the stable publication ID and records Atlas commit, literature/metadata evidence, matching method, family names and documented usage. `used` means cited/used by the Atlas in documentation, algorithms, counts or rule sources; it **does not** mean every node-and-weight table was inspected/imported. Only explicit `documented_rule_source` evidence identifies an already included source; `family_reference` alone is not proof of imported rules. `reviewed` is an explicit recorded try/review; record node-data review evidence before skipping future detailed article inspections. `listed` and absent records remain candidates for inspection.
+
+Each `search_audit.jsonl` record describes a query, not an article. The `atlas_used`, `atlas_reviewed`, and `atlas_listed` counts refer to distinct current bibliography records among that query's recorded source IDs; `atlas_matched` and `atlas_scope` specify coverage and any raw/snapshot discrepancy. Counts are not interpreted as the total number of publications in a database. Refresh them from local raw query records and a fetched Atlas checkout:
+
+```sh
+python tools/audit_atlas.py --atlas-repo /path/to/cubature_atlas --ref origin/main --queries /path/to/raw/queries
+```
+
+Matching uses exact Atlas reference IDs, DOIs, normalized source URLs/arXiv identifiers, or conservative complete normalized title + publication year + author matching. Evidence is not manufactured for ambiguous cases; keep unmatched or merely cited entries open for later review. The importer preserves existing `ca` and associated review evidence. Its external `--audit` input still accepts semicolon UTF-8 CSV; it is converted to the repository's JSONL format. Re-run the audit after adding new literature or updating the raw query results.
+
+## Adding or correcting records
+
+The importer accepts semicolon-delimited UTF-8 CSV using the bibliography's `title`, `authors`, `year`, `original_title`, `alternative_titles`, `language`, `doi`, `arxiv`, `zbmath`, `url`, `venue`, `kind`, `msc`, `keywords`, `abstract`, `abstract_source`, `relevance`, `sources`, and `source_ids` headers (only `title` is mandatory in CSV). It generates random IDs only for new records; matching DOI/provider IDs preserve existing IDs and metadata. Exact title/year/author fallback applies if either record lacks strong IDs. Distinct strong identities with matching titles are retained for review rather than silently discarding an edition. Conflicting IDs abort import without replacing existing data. The importer merges additive metadata and preserves manually curated titles/translation provenance; edit the JSONL record directly for corrections to existing nonempty fields.
+
+```sh
+python tools/import.py /path/to/bibliography.csv --audit /path/to/query_audit.csv
+python tools/validate.py
+python -m unittest discover -s tests
+node tests/test_search.js
+python tools/build.py
+python -m http.server 8000 --directory dist
+```
+
+Optional `--translation-map path.jsonl` accepts exact `original`, `english`, `provenance` objects. `--license-map path.jsonl` accepts verified rows keyed by DOI, `abstract_source`, exact SHA-256 of the UTF-8 original CSV abstract text, `license_url`, `evidence_url`, and `verified: true`; only exact matches with specific CC rights are imported. Alternatively a CSV may explicitly include `abstract_license` (specific CC URL/SPDX identifier), when verified from the original metadata. Missing or generic license claims are skipped and counted. arXiv descriptive API metadata (including abstracts) is explicitly CC0 under its [API terms](https://info.arxiv.org/help/api/tou.html); this does not extend to article full text. No external API requests are made by build/validate or by browser filters.
+
+The Pages workflow validates, runs the tests, builds, and deploys a single sequential job. Set GitHub Pages source to **GitHub Actions**. Pull requests validate/build but never deploy. `--data`, `--out` and `--base-url` allow local staging. The output directory must be new or carry the generator marker; unrelated contents are not deleted. Each publication has a stable fragment URL `/all.html#id` independent of table ordering; year links on the recent page also use this full-list address.
+
+GitHub's file-size and Pages limits still apply. The schema supports growth but a future corpus exceeding these limits requires source file partitioning or different hosting, not silent truncation.
+
+## Source attribution and licenses
+
+The repository's [CC0 1.0 dedication](LICENSE) applies to original project material only where the project can lawfully dedicate it; it does not relicense third-party contributions. See [data/LICENSES.md](data/LICENSES.md) for source-specific terms and abstract licenses. In particular, [zbMATH Open API terms](https://static.zbmath.org/legal/api-terms-and-conditions.html) require CC BY-SA 4.0 attribution, and J-STAGE metadata is provided by JST. Further sources: [OpenAlex](https://openalex.org/), [Crossref](https://www.crossref.org/), [DataCite](https://datacite.org/), [Semantic Scholar](https://www.semanticscholar.org/), [CiNii](https://cir.nii.ac.jp/), [HAL](https://hal.science/), [OpenAIRE](https://www.openaire.eu/), and [Cubature Atlas](https://github.com/jukzi/cubature_atlas). Thank you to arXiv for use of its open access interoperability. See [LICENSE](LICENSE).
+
+To enrich existing titles from an audited ID-keyed mapping without changing publication IDs, use `python tools/enrich_titles.py /path/to/title-map.jsonl`. Each mapping specifies `id`, `english`, optional exact `original`, and `provenance`. Source-title enrichment checks that the English text already appears among the publication's recorded source titles; AI translations must be explicitly identified as such. Existing English titles are preserved. Missing English fields remain visibly unfilled rather than guessed.

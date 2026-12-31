@@ -1,0 +1,240 @@
+"""Shared, dependency-free bibliography validation and identity helpers."""
+from __future__ import annotations
+import json
+from pathlib import Path
+import re
+import unicodedata
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+ID = re.compile(r"[A-Za-z0-9]{1,32}\Z")
+DOI = re.compile(r"10\.\d{4,9}/[^\s]+\Z", re.I)
+PUB_KEYS = {"id", "t", "o", "a", "y", "l", "tr", "j", "doi", "u", "k", "kw", "msc", "s", "q", "alt", "ca"}
+ABS_KEYS = {"id", "t", "l", "s", "lic"}
+CA_STATES = {"used", "reviewed", "listed"}
+LIST_KEYS = {"a", "l", "doi", "u", "kw", "msc", "s", "alt"}
+CC = re.compile(r"(?:https://creativecommons\.org/(?:licenses/(?:by|by-sa|by-nd|by-nc|by-nc-sa|by-nc-nd)/[1-4]\.\d(?:/[a-zA-Z-]+)?|publicdomain/zero/1\.0)/?|CC0-1\.0|CC-BY(?:-SA|-NC-SA|-NC-ND|-NC|-ND)?-[1-4]\.\d)\Z", re.I)
+
+
+def compact(record):
+    return json.dumps(record, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
+def no_duplicate_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON field {key!r}")
+        result[key] = value
+    return result
+
+
+def records(path):
+    with Path(path).open(encoding="utf-8-sig") as file:
+        for number, line in enumerate(file, 1):
+            if not line.strip():
+                continue
+            try:
+                value = json.loads(line, object_pairs_hook=no_duplicate_keys)
+                if not isinstance(value, dict):
+                    raise ValueError("a line must contain one object")
+                yield value
+            except (ValueError, TypeError) as error:
+                raise ValueError(f"{path}:{number}: {error}") from error
+
+
+def valid_url(url):
+    if not isinstance(url, str) or any(c.isspace() or ord(c) < 32 for c in url):
+        return False
+    try:
+        parsed = urlsplit(url)
+        return parsed.scheme in {"https", "http"} and bool(parsed.hostname) and not parsed.username and not parsed.password and "\\" not in url
+    except ValueError:
+        return False
+
+
+def nonempty(value):
+    return isinstance(value, str) and bool(value.strip()) and not any(ord(c) < 32 and c not in "\r\n\t" for c in value)
+
+
+def unique_list(items):
+    return list(dict.fromkeys(x for x in items if x))
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def validate_pub(row):
+    rid = row.get("id", "?")
+    require(isinstance(rid, str) and bool(ID.fullmatch(rid)), f"invalid publication ID {rid!r}")
+    require(not (set(row) - PUB_KEYS), f"{rid}: unknown fields {set(row) - PUB_KEYS}")
+    require(nonempty(row.get("t")) or nonempty(row.get("o")), f"{rid}: missing title")
+    require("ca" not in row or row.get("ca") in CA_STATES, f"{rid}: invalid Cubature Atlas status")
+    require(not row.get("tr") or bool(row.get("t")), f"{rid}: translation provenance without English title")
+    require(not row.get("t") or nonempty(row.get("tr")), f"{rid}: missing English-title provenance")
+    for key, value in row.items():
+        if key in LIST_KEYS:
+            require(isinstance(value, list) and bool(value) and all(nonempty(x) for x in value) and len(value) == len(set(value)), f"{rid}: invalid {key} list")
+        elif key == "y":
+            require(type(value) is int and 1 <= value <= 9999, f"{rid}: invalid year")
+        else:
+            require(nonempty(value), f"{rid}: empty/invalid {key}")
+    for value in row.get("doi", []):
+        require(bool(DOI.fullmatch(value)), f"{rid}: invalid DOI {value!r}")
+    for value in row.get("u", []):
+        require(valid_url(value), f"{rid}: unsafe URL {value!r}")
+    return row
+
+
+def validate_abstract(row):
+    rid = row.get("id", "?")
+    require(isinstance(rid, str) and bool(ID.fullmatch(rid)), f"invalid abstract ID {rid!r}")
+    require(set(row) <= ABS_KEYS, f"{rid}: unknown abstract fields {set(row) - ABS_KEYS}")
+    require(all(nonempty(row.get(key)) for key in ("t", "s", "lic")), f"{rid}: abstract text, source and license required")
+    require(all(nonempty(v) for v in row.values()), f"{rid}: invalid abstract value")
+    require(bool(CC.fullmatch(row["lic"])), f"{rid}: abstract requires explicit CC license")
+    return row
+
+
+def norm(value):
+    return " ".join(re.findall(r"\w+", unicodedata.normalize("NFKC", value).casefold(), re.UNICODE))
+
+
+def identities(row):
+    """Strong IDs independent of spelling of publisher URLs."""
+    for doi in row.get("doi", []):
+        yield "doi", doi.casefold()
+    for identifier in row.get("s", []):
+        yield "source", identifier
+
+
+def fallback_keys(row):
+    if not row.get("a") or not row.get("y"):
+        return
+    authors = tuple(norm(x) for x in row["a"])
+    for title in unique_list([row.get("t"), row.get("o"), *row.get("alt", [])]):
+        yield norm(title), row["y"], authors
+
+
+# Sequential file numbers deliberately have no connection with publication IDs.
+SOFT_BYTES = 250 * 1024
+HARD_BYTES = 300 * 1024
+LONG_LINE_BYTES = 4096
+
+
+def shard_name(stem, number):
+    return f"{stem}-{number:06d}.jsonl"
+
+
+def dataset_paths(path, stem):
+    path = Path(path)
+    if path.is_file():
+        return (path,)
+    legacy = path / f"{stem}.jsonl"
+    numbered = sorted(path.glob(f"{stem}-*.jsonl"))
+    if numbered:
+        require(not legacy.exists(), f"mixed legacy and sharded {stem}")
+        require(all(p.name == shard_name(stem, i) for i, p in enumerate(numbered, 1)),
+                f"missing or invalid {stem} shard number")
+        return tuple(numbered)
+    return (legacy,) if legacy.exists() else ()
+
+
+def dataset_records(path, stem):
+    paths = dataset_paths(path, stem)
+    require(bool(paths), f"no {stem} files in {path}")
+    for source in paths:
+        if re.fullmatch(rf"{stem}-[0-9]{{6}}\.jsonl", source.name):
+            require(source.stat().st_size <= HARD_BYTES, f"oversized shard: {source}")
+            with source.open("rb") as f:
+                require(sum(len(line.rstrip(b'\r\n')) > LONG_LINE_BYTES for line in f) <= 1,
+                        f"more than one long line in {source}")
+        yield from records(source)
+
+
+def publication_paths(path):
+    return dataset_paths(path, "publications")
+
+
+def publications(path):
+    return dataset_records(path, "publications")
+
+
+def abstracts(path):
+    return dataset_records(path, "abstracts")
+
+
+def write_dataset(path, rows, stem, existing=None):
+    """Retain existing record locations; append new IDs, split only overflow.
+
+    Existing shards may grow to HARD_BYTES. New/overflow shards are filled up
+    to SOFT_BYTES, and at most one >4096-byte line per shard is permitted.
+    IDs are never derived from file numbers and are never changed.
+    """
+    path = Path(path)
+    old = dataset_paths(existing, stem) if existing is not None else ()
+    owners = {}
+    count = 0
+    if old and old[0].name == shard_name(stem, 1):
+        count = len(old)
+        for i, source in enumerate(old, 1):
+            for row in records(source):
+                owners[row["id"]] = i
+    buckets = {i: [] for i in range(1, count+1)}
+    append = []
+    for row in rows:
+        number = owners.get(row["id"])
+        line = (compact(row) + "\n").encode("utf-8")
+        require(len(line) <= HARD_BYTES, f"{row['id']}: record exceeds {HARD_BYTES} bytes")
+        if number is not None:
+            buckets[number].append(line)
+        else:
+            append.append(line)
+    def long(line):
+        return len(line.rstrip(b"\r\n")) > LONG_LINE_BYTES
+    overflow = []
+    for i, lines in buckets.items():
+        size = 0
+        nlong = 0
+        kept = []
+        for line in lines:
+            if size + len(line) > HARD_BYTES or nlong + long(line) > 1:
+                overflow.append(line)
+            else:
+                kept.append(line); size += len(line); nlong += long(line)
+        buckets[i] = kept
+    if not count:
+        count = 1
+        buckets[count] = []
+    size = sum(map(len, buckets[count]))
+    nlong = sum(map(long, buckets[count]))
+    for line in [*overflow, *append]:
+        if (buckets[count] and size + len(line) > SOFT_BYTES) or nlong + long(line) > 1:
+            count += 1
+            buckets[count] = []
+            size = nlong = 0
+        buckets[count].append(line)
+        size += len(line)
+        nlong += long(line)
+    for i, lines in buckets.items():
+        (path / shard_name(stem, i)).write_bytes(b"".join(lines))
+
+
+def write_publications(path, rows, existing=None):
+    write_dataset(path, rows, "publications", existing)
+
+
+def replace_dataset(staged, destination, stem):
+    staged, destination = Path(staged), Path(destination)
+    for source in dataset_paths(staged, stem):
+        target = destination / source.name
+        if target.exists() and source.read_bytes() == target.read_bytes():
+            continue
+        source.replace(target)
+    (destination / f"{stem}.jsonl").unlink(missing_ok=True)
+
+
+def replace_publications(staged, destination):
+    replace_dataset(staged, destination, "publications")

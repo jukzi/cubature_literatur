@@ -1,0 +1,149 @@
+from pathlib import Path
+import sys
+import csv
+import hashlib
+import importlib
+import json
+from html.parser import HTMLParser
+import tempfile
+import unittest
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
+from common import compact, records, validate_pub, validate_abstract, publications, dataset_paths, write_publications, SOFT_BYTES, HARD_BYTES
+from build import build, abstract_blocks, render_row
+from audit_atlas import match_atlas, keys, query_counts
+from validate import validate
+importer=importlib.import_module("import")
+
+
+def write_csv(path, rows):
+    keys=list(dict.fromkeys(k for row in rows for k in row))
+    with path.open("w",encoding="utf-8-sig",newline="") as file:
+        w=csv.DictWriter(file,fieldnames=keys,delimiter=";")
+        w.writeheader();w.writerows(rows)
+
+
+class TableParser(HTMLParser):
+    def __init__(self):
+        super().__init__();self.rows=[];self.headers=[];self.cells=0;self.anchors=[];self.buttons=0;self.scripts=[]
+    def handle_starttag(self,tag,attrs):
+        a=dict(attrs)
+        if tag=="tr" and "data-q" in a:self.rows.append(a)
+        if tag=="th":self.headers.append(a)
+        if tag=="td":self.cells+=1
+        if tag=="a":self.anchors.append(a)
+        if tag=="button":self.buttons+=1
+        if tag=="script":self.scripts.append(a.get("src"))
+
+
+class BibliographyTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name)
+        self.data=self.root/"data";self.csv=self.root/"entries.csv"
+    def tearDown(self):self.tmp.cleanup()
+    def row(self,**changes):
+        return dict(title="Quadrature rules on triangles",authors="Ada Example; Bert Example",year="1964",language="en",doi="10.1234/abc",url="https://example.org/a",source_ids="crossref:10.1234/abc",sources="crossref",**changes)
+    def import_rows(self,rows,**kwargs):
+        write_csv(self.csv,rows)
+        return importer.import_csv(self.csv,self.data,**kwargs)
+    def test_static_html_and_blocks(self):
+        rows=[self.row(abstract="A private-looking <script> tag is text",abstract_source="arXiv API bibliographic metadata"),dict(title="数値積分法",language="ja",authors="鈴木 一郎",year="1980",source_ids="cinii:abc",url="https://example.org/p?x=1&z=2")]
+        self.import_rows(rows)
+        self.assertEqual(validate(self.data),(2,1))
+        out=self.root/"dist";build(self.data,out,"https://example.org/path/")
+        index=(out/"all.html").read_text();parser=TableParser();parser.feed(index)
+        self.assertEqual(len(parser.rows),2);self.assertEqual(len(parser.headers),5);self.assertEqual(parser.cells,10)
+        home=(out/"index.html").read_text();hp=TableParser();hp.feed(home)
+        self.assertEqual(len(hp.rows),2);self.assertEqual(hp.rows[0]["id"],next(r["id"] for r in publications(self.data) if r["y"] == 1980))
+        self.assertIn('href="all.html"',home);self.assertIn('src="search.js"',home);self.assertIn('src="search.js"',index)
+        self.assertEqual(hp.scripts,["search.js"]);self.assertEqual(parser.scripts,["search.js"])
+        self.assertTrue(any(a.get("href", "").startswith("all.html#") for a in hp.anchors))
+        self.assertIn('https://example.org/path/all.html',(out/"sitemap.xml").read_text())
+        self.assertEqual(sum("data-b" in r for r in parser.rows),1)
+        self.assertNotIn("A private-looking",index);self.assertIn("数値積分法",index)
+        self.assertTrue(any(a.get("href")=="https://example.org/p?x=1&z=2" for a in parser.anchors))
+        self.assertIn("DOI (Crossref)",index);self.assertNotIn("crossref:10.1234/abc",index)
+        p=next((out/"abstracts").glob("*.json"));self.assertLessEqual(p.stat().st_size,100000)
+        r=next(iter(json.loads(p.read_text()).values()));self.assertIn("<script>",r["t"])
+        self.assertEqual(r["lic"],"CC0-1.0")
+        build(self.data,out,"https://example.org/path/")
+    def test_id_stability_and_completeness(self):
+        row=self.row();other=dict(row,source_ids="cinii:abc",doi="",sources="cinii")
+        self.import_rows([row,other]);old=list(publications(self.data))
+        self.assertEqual(len(old),2)
+        self.import_rows([dict(row,title="Updated title"),other]);new=list(publications(self.data))
+        self.assertEqual([r["id"] for r in old],[r["id"] for r in new]);self.assertEqual(len(new),2)
+        self.assertIn("Updated title",next(r for r in new if r.get("doi"))["alt"])
+    def test_no_fabricated_translation_and_license_match(self):
+        row=self.row();row.update(title="Формулы кубатуры",language="ru",abstract="Exact licensed abstract",abstract_source="Crossref (CC license indicated)")
+        self.import_rows([row]);entry=next(publications(self.data));self.assertNotIn("t",entry);self.assertEqual(entry["o"],row["title"])
+        self.assertEqual(validate(self.data),(1,0))
+        translation=self.root/"translations.jsonl";translation.write_text(compact(dict(original=row["title"],english="Cubature formulas",provenance="AI translation"))+"\n")
+        lic=self.root/"licenses.jsonl";lic.write_text(compact(dict(doi=row["doi"],abstract_source=row["abstract_source"],abstract_sha256=hashlib.sha256(row["abstract"].encode()).hexdigest(),license_url="https://creativecommons.org/licenses/by/4.0/",evidence_url="https://api.crossref.org/works/10.1234/abc",verified=True))+"\n")
+        self.import_rows([row],license_map=lic,translation_map=translation);entry=next(publications(self.data));self.assertEqual(entry["t"],"Cubature formulas");self.assertEqual(entry["tr"],"AI translation");self.assertEqual(entry["o"],row["title"])
+        self.assertEqual(validate(self.data),(1,1))
+    def test_shard_format_and_legacy(self):
+        self.data.mkdir()
+        upper=dict(id="A123456",o="Upper")
+        lower=dict(id="a123456",o="Lower")
+        path=self.data/"publications.jsonl"
+        path.write_text(compact(upper)+"\n"+compact(lower)+"\n")
+        self.assertEqual(list(publications(self.data)),[upper,lower])
+        path.unlink()
+        rows=[dict(id=f"x{i:06}",o="t"*3900) for i in range(140)]
+        write_publications(self.data,rows)
+        paths=dataset_paths(self.data,"publications")
+        self.assertGreater(len(paths),1)
+        self.assertTrue(all(p.stat().st_size<=SOFT_BYTES for p in paths))
+        self.assertEqual(list(publications(self.data)),rows)
+        before=paths[0].read_bytes()
+        new=self.root/"stage";new.mkdir()
+        write_publications(new,[*rows,upper,lower],self.data)
+        self.assertEqual((new/paths[0].name).read_bytes(),before)
+        self.assertEqual(list(publications(new)),[*rows,upper,lower])
+        write_publications(new,[dict(rows[0],o="t"*60000),*rows[1:]],self.data)
+        self.assertTrue(all(p.stat().st_size<=HARD_BYTES for p in dataset_paths(new,"publications")))
+        self.assertEqual({r["id"] for r in publications(new)},{r["id"] for r in rows})
+        paths[0].unlink()
+        with self.assertRaises(ValueError):list(publications(self.data))
+
+    def test_english_inference(self):
+        row=self.row();row.pop("language");self.assertEqual(importer.convert(row)["tr"],"source title, English inferred")
+        row["title"]="Formules de quadrature pour les fonctions";self.assertNotIn("t",importer.convert(row))
+    def test_insecure_links_rejected(self):
+        for url in ("javascript:alert(1)","https://user:pass@example.org/","https://example.org/\nabc"):
+            with self.assertRaises(ValueError):validate_pub(dict(id="abc1234",o="Title",u=[url]))
+        row={"id":"aBc1234","o":"<script>evil()</script>","u":["https://example.org/?q=%22"]}
+        rendered=render_row(row,None)
+        self.assertIn("&lt;script&gt;",rendered);self.assertNotIn("<script>",rendered)
+    def test_byte_blocks_and_unknown_license(self):
+        data=[dict(id=f"A{i:06}",t="漢字"*18,s="Source",lic="CC0-1.0") for i in range(5)]
+        out=self.root/"blocks";mapping=abstract_blocks(data,out,size=350)
+        self.assertEqual(len(mapping),5);self.assertGreater(len(set(mapping.values())),1)
+        reconstructed={}
+        for p in out.glob("*.json"):
+            self.assertLessEqual(p.stat().st_size,350);reconstructed.update(json.loads(p.read_text()))
+        self.assertEqual(set(reconstructed),set(mapping))
+        with self.assertRaises(ValueError):validate_abstract(dict(id="123",t="text",s="unknown",lic="unknown"))
+    def test_atlas_status_and_query_count(self):
+        self.import_rows([self.row(),dict(title="Other precise numerical quadrature method",authors="J. Example",year="2001",language="en",source_ids="zbmath:abc")])
+        rows=sorted(publications(self.data),key=lambda r:not r.get("doi"))
+        entries=[dict(citation="A. Example: Quadrature rules on triangles. Journal (1964)",years=["1964"],keys=keys("https://doi.org/10.1234/abc"),source="literature.md:1",status="used",families=[],usage="documentation_method_or_counts",url="https://doi.org/10.1234/abc"),dict(citation="J. Example: Other precise numerical quadrature method. Journal (2001)",years=["2001"],keys=set(),source="content/references.json",status="listed",families=[],usage="reference_list",url="")]
+        results,hits=match_atlas(rows,entries,"test-sha")
+        self.assertEqual(len(hits),2);self.assertEqual(rows[0]["ca"],"used");self.assertEqual(rows[1]["ca"],"listed")
+        self.assertEqual(results[rows[0]["id"]]["evidence"][0]["usage"],"documentation_method_or_counts")
+        write_publications(self.data,rows)
+        (self.data/"atlas_audit.jsonl").write_text("".join(compact(r)+"\n" for r in results.values()))
+        qdir=self.root/"queries";qdir.mkdir();(qdir/"crossref-01.json").write_text(compact(dict(source="crossref",query="quadrature",status="complete")))
+        (qdir/"crossref-01.jsonl").write_text(compact(dict(source="crossref",id="10.1234/abc"))+"\n")
+        audit=query_counts([dict(source="crossref",query="quadrature",status="complete",retrieved=1)],qdir,rows)
+        self.assertEqual(audit[0]["atlas_used"],1);self.assertEqual(audit[0]["atlas_matched"],1)
+        self.import_rows([self.row()]);after=next(r for r in publications(self.data) if r.get("doi"));self.assertEqual(after["ca"],"used");self.assertEqual(after["id"],rows[0]["id"])
+    def test_cross_record_validation_and_unmanaged_output(self):
+        self.import_rows([self.row()]);out=self.root/"existing";out.mkdir();(out/"keep.txt").write_text("keep")
+        with self.assertRaises(ValueError):build(self.data,out,"https://example.org/")
+        row=next(publications(self.data));row["id"]="OTHER01"
+        with dataset_paths(self.data,"publications")[0].open("a") as f:f.write(compact(row)+"\n")
+        with self.assertRaises(ValueError):validate(self.data)
+
+if __name__=="__main__":unittest.main()
