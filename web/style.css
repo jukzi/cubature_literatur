@@ -19,12 +19,13 @@ button { cursor: pointer; }
 button:hover { border-color: var(--link); }
 button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 .table-scroll { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 840px; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 th { text-align: left; background: var(--subtle); position: sticky; top: 0; }
-th:nth-child(1) { width: 58%; }
-th:nth-child(2) { width: 6%; }
-th:nth-child(3) { width: 26%; }
-th:nth-child(4) { width: 10%; }
+th:nth-child(1) { width:calc(68% - 6.8rem) }
+th:nth-child(2) { width:4.5rem }
+th:nth-child(4) { width:5.5rem }
+th:nth-child(4),td:nth-child(4) { text-align:right }
+.details-link { border:0; background:none; color:var(--link); text-decoration:underline; text-underline-offset:.15em; padding:0; min-height:24px; margin:-2px 0; vertical-align:top; white-space:nowrap }
 th,td { padding: .38rem .55rem; border-bottom: 1px solid var(--border); vertical-align: top; }
 td { overflow-wrap: anywhere; }
 tr:target { background: var(--subtle); outline: 2px solid var(--link); }
@@ -54,7 +55,8 @@ th[aria-sort="descending"] .sort-heading::after { content: " ↓"; color: var(--
   .filters .text-search { flex-basis:100% }
   .filters input[type=number] { width:100% }
   button,input { min-height:44px }
-  table { min-width:0; display:block }
+  .details-link { min-height:34px; margin:-6px 0 }
+  table { display:block }
   thead,tbody { display:block }
   tr { display:grid; grid-template-columns:1fr auto auto; border-bottom:1px solid var(--border) }
   th:nth-child(n),td { width:auto; border:0 }
