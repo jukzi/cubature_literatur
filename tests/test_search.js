@@ -21,7 +21,7 @@ class Element {
   replaceChildren(...children) { this.children = children; this.textContent = children.map(c => c.textContent).join(""); }
   addEventListener(name, fn) { this.events[name] = fn; }
   closest(selector) {
-    if (selector === "a.abstract-link" || selector === "a.source-link") return this.className === selector.slice(2) ? this : null;
+    if (selector === "button.details-link") return this.className === selector.slice(7) ? this : null;
     if (selector === "tr") return this.parent?.parent;
     return null;
   }
@@ -36,37 +36,41 @@ class Row extends Element {
 (async () => {
   const block = "0123456789abcdef0123";
   const sourceBlock = "abcdef0123456789abcd";
-  const first=new Row("xGhz2sF",{k:"orthogonal weights 10.1234/abc",b:"0",s:"0"},["Gaussian quadrature","1964","Ada Example","",""]);
-  const second=new Row("abC1234",{l:"ja",s:"0"},["","1980","鈴木 一郎","","数値積分法"]);
+  const first=new Row("xGhz2sF",{k:"orthogonal weights 10.1234/abc",d:"0"},["Gaussian quadrature","1964","Ada Example",""]);
+  const second=new Row("abC1234",{l:"ja",d:"0"},["数値積分法","1980","鈴木 一郎",""]);
   first.nextElementSibling=second;
-  const table=new Element("table");table.dataset.langDefault="en";table.dataset.sources=sourceBlock;table.dataset.abstracts=block;table.tHead={rows:[new Element("tr")]};
-  for (const label of ["Title (EN)","Year","Authors","Source (link)","Original Title"]) table.tHead.rows[0].append(new Element("th",label));
+  const table=new Element("table");table.dataset.langDefault="en";table.dataset.details=block;table.tHead={rows:[new Element("tr")]};
+  for (const label of ["Title","Year","Authors","Details"]) table.tHead.rows[0].append(new Element("th",label));
   const tbody=new Element("tbody");tbody.append(first);tbody.append(second);table.tBodies=[tbody];
   table.querySelectorAll = selector => selector.includes("data-b") ? [first] : [first,second];
   const fields={};for(const id of ["q","from","to","lang"])fields[id]=Object.assign(new Element("input"),{id,value:""});
   fields.count=new Element("p");fields.filters=new Element("form");fields.filters.hidden=true;
   const document={querySelector:s=>s==="#publications"?table:fields.filters,getElementById:id=>fields[id],createElement:tag=>tag==="tr"?new Row("",{},[]):new Element(tag),createTextNode:text=>new Element("text",text),createDocumentFragment:()=>new Element("fragment")};
-  let requests=0, sourceRequests=0;
-  vm.runInNewContext(fs.readFileSync("web/search.js","utf8"),{document,URL,URLSearchParams,location:{href:"https://example.test/",search:""},history:{replaceState(){}},setTimeout:fn=>{fn();return 1},clearTimeout(){},requestAnimationFrame:fn=>fn(),fetch:async url=>{if(url===`sources/${sourceBlock}.json`){sourceRequests++;return {ok:true,json:async()=>({xGhz2sF:{u:[["https://doi.org/10.1234/abc","DOI (Crossref)"],["javascript:alert(1)","bad"]],j:"<script>Journal</script>"},abC1234:{j:"Second journal"}})}}assert.equal(url,`abstracts/${block}.json`);requests++;return {ok:true,json:async()=>({xGhz2sF:{t:"<script>literal text</script>",s:"arXiv",lic:"CC0-1.0"}})}}});
-  assert.equal(fields.filters.hidden,false);assert.equal(table.tHead.rows[0].children[5].textContent,"Abstract");assert.equal(first.cells.length,6);assert.equal(second.cells.length,5);assert.equal(requests,0);assert.equal(sourceRequests,0);assert.equal(fields.count.textContent,"2 publications");
-  fields.q.value="鈴木";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(second.hidden,false);assert.match(fields.count.textContent,/1 of 2/);
+  let requests=0;
+  let deferFrames=false, frames=[];
+  vm.runInNewContext(fs.readFileSync("web/search.js","utf8"),{document,URL,URLSearchParams,location:{href:"https://example.test/",search:""},history:{replaceState(){}},setTimeout:fn=>{fn();return 1},clearTimeout(){},requestAnimationFrame:fn=>deferFrames?frames.push(fn):fn(),fetch:async url=>{assert.equal(url,`details/${block}.json`);requests++;return {ok:true,json:async()=>({xGhz2sF:{u:[["https://doi.org/10.1234/abc","DOI"],["javascript:alert(1)","bad"]],j:"<script>Journal</script>",o:"Original hidden title",b:[{t:"<script>literal text</script>",s:"arXiv",lic:"CC0-1.0"}]},abC1234:{j:"Second journal"}})}}});
+  assert.equal(fields.filters.hidden,false);assert.equal(table.tHead.rows[0].children.length,4);assert.equal(first.cells.length,4);assert.equal(second.cells.length,4);assert.equal(requests,0);assert.equal(fields.count.textContent,"2 publications");
+  deferFrames=true;
+  fields.q.value="鈴木";fields.filters.events.input();
+  assert.equal(tbody.hidden,true);assert.equal(table.attributes["aria-busy"],"true");
+  assert.match(fields.count.textContent,/Filtering/);
+  while(frames.length)frames.shift()();
+  deferFrames=false;
+  assert.equal(tbody.hidden,false);assert.equal(table.attributes["aria-busy"],"false");assert.equal(first.hidden,true);assert.equal(second.hidden,false);assert.match(fields.count.textContent,/1 of 2/);
   fields.q.value="crossref:10.1234/abc";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(second.hidden,true);
   fields.q.value="orthogonal weights";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(second.hidden,true);
   fields.q.value="Gaussian quadrature";fields.filters.events.input();assert.equal(first.hidden,false);assert.equal(second.hidden,true);
   fields.q.value="";fields.from.value="1970";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(second.hidden,false);
   fields.from.value="";fields.filters.events.reset();assert.equal(first.hidden,false);assert.equal(second.hidden,false);
-  assert.equal(sourceRequests,0);
-  const sourceLink=first.cells[3].children[0];await table.events.click({target:sourceLink,preventDefault(){}});
-  assert.equal(sourceRequests,1);const sourceBody=first.cells[3].children[1];
-  assert.equal(sourceBody.children[0].href,"https://doi.org/10.1234/abc");
-  assert.equal(sourceBody.children[1].textContent,"<script>Journal</script>");
-  assert.equal(sourceBody.children.length,2);
-  await table.events.click({target:sourceLink,preventDefault(){}});assert.equal(sourceBody.hidden,true);
-  await table.events.click({target:sourceLink,preventDefault(){}});assert.equal(sourceRequests,1);assert.equal(sourceBody.hidden,false);
-  await table.events.click({target:second.cells[3].children[0],preventDefault(){}});assert.equal(sourceRequests,1);
-  assert.equal(second.cells[3].children[1].children[0].textContent,"Second journal");
-  const link=first.cells[5].children[0];await table.events.click({target:link,preventDefault(){}});
-  assert.equal(requests,1);const detail=first.nextElementSibling;const body=detail.cells[0].firstElementChild;assert.equal(body.textContent,"<script>literal text</script>");assert.equal(detail.hidden,false);
+  assert.equal(requests,0);
+  const link=first.cells[3].children[0];assert.equal(link.textContent,"Details");
+  await table.events.click({target:link,preventDefault(){}});
+  assert.equal(requests,1);const detail=first.nextElementSibling;const body=detail.cells[0].firstElementChild;
+  assert.equal(body.children[1].href,"https://doi.org/10.1234/abc");
+  assert.equal(body.children.filter(c=>c.tag==="a").length,1);
+  assert.equal(body.children[0].children[1].textContent,"Original hidden title");
+  assert.equal(body.children[3].children[1].textContent,"<script>literal text</script>");
+  assert.equal(detail.hidden,false);
   await table.events.click({target:link,preventDefault(){}});assert.equal(detail.hidden,true);
   await table.events.click({target:link,preventDefault(){}});assert.equal(requests,1);
   const yearSort=table.tHead.rows[0].children[1].children[0];
@@ -82,7 +86,7 @@ class Row extends Element {
     const streamingTable=new Element("table");
     streamingTable.dataset.langDefault="en";
     streamingTable.tHead={rows:[new Element("tr")]};
-    for(const label of ["Title (EN)","Year","Authors","Source","Original"]) streamingTable.tHead.rows[0].append(new Element("th",label));
+    for(const label of ["Title","Year","Authors","Details"]) streamingTable.tHead.rows[0].append(new Element("th",label));
     const streamBody=new Element("tbody");streamingTable.tBodies=[streamBody];
     streamingTable.querySelectorAll=()=>streamBody.children.filter(r=>r.tag==="tr");
     const f={};for(const id of ["q","from","to","lang"])f[id]=Object.assign(new Element("input"),{id,value:""});
@@ -98,13 +102,13 @@ class Row extends Element {
     const add=(id,cells)=>{const r=new Row(id,{},cells);r.nodeType=1;r.matches=s=>s==="tr[id]";streamBody.append(r);callback([{addedNodes:[r]}]);return r;};
     assert.equal(f.filters.hidden,false);
     assert.equal(f.count.textContent,`0 of ${expected} publications loaded…`);
-    const a=add("AAA1234",["Gaussian quadrature","1964","Ada","DOI",""]);
+    const a=add("AAA1234",["Gaussian quadrature","1964","Ada","DOI"]);
     const b=add("BBB1234",["Numerical integration","2000"]);
     f.q.value="quadrature";f.filters.events.input();
     assert.equal(f.count.textContent,`1 match · 1 of ${expected} publications loaded…`);assert.equal(a.hidden,false);
     assert.equal(streamingTable.tHead.rows[0].children[1].children[0].disabled,true);
-    for(const value of ["Bob","DOI",""])b.cells.push(new Element("td",value));
-    const c=add("CCC1234",["Cubature quadrature","2025","Charlie","DOI",""]);
+    for(const value of ["Bob","DOI"])b.cells.push(new Element("td",value));
+    const c=add("CCC1234",["Cubature quadrature","2025","Charlie","DOI"]);
     c.dataset.l="";
     assert.equal(b.hidden,true);assert.equal(f.count.textContent,`1 match · 2 of ${expected} publications loaded…`);
     complete();
@@ -114,5 +118,5 @@ class Row extends Element {
     f.lang.value="en";f.filters.events.input();assert.equal(a.hidden,false);assert.equal(c.hidden,true);
     f.lang.value="unknown";f.filters.events.input();assert.equal(a.hidden,true);assert.equal(c.hidden,false);
   }
-  console.log("DOM contract: multilingual, visible-field/year filtering, excluding hidden metadata, generated abstract links, lazy/cache sources and abstracts, literal text, visibility OK");
+  console.log("DOM contract: multilingual, visible-field/year filtering, excluding hidden metadata, single Details button, lazy/cache combined details, literal text, visibility OK");
 })().catch(err=>{console.error(err);process.exitCode=1;});

@@ -6,8 +6,7 @@
   const [query, from, to, language] = fields;
   const count = document.getElementById("count");
   const tbody = table.tBodies[0];
-  const sourceIds = (table.dataset.sources || "").split(" ");
-  const abstractIds = (table.dataset.abstracts || "").split(" ");
+  const detailIds = (table.dataset.details || "").split(" ");
   const rows = [];
   let loading = document.readyState === "loading" && typeof MutationObserver !== "undefined";
   const expected = Number(count.dataset.total) || 0;
@@ -17,32 +16,16 @@
   form.hidden = false;
   // The parser runs this short script before the first publication row.
   // Therefore the search form is usable while the remaining HTML streams in.
-  const abstractHeading = document.createElement("th");
-  abstractHeading.scope = "col";
-  abstractHeading.textContent = "Abstract";
-  table.tHead.rows[0].append(abstractHeading);
-  function addAbstractLink(row) {
-    if (!row.dataset.b) return;
-    const cell = row.insertCell();
-    const link = document.createElement("a");
-    link.href = `#abstract-${row.id}`;
-    link.className = "abstract-link";
-    link.dataset.block = row.dataset.b;
-    link.dataset.id = row.id;
-    link.textContent = "Show";
-    link.setAttribute("aria-expanded", "false");
-    cell.append(link);
-  }
-  function addSourceLink(row) {
-    if (!row.dataset.s) return;
-    const link = document.createElement("a");
-    link.href = `#source-${row.id}`;
-    link.className = "source-link";
-    link.textContent = "Show";
+  function addDetails(row) {
+    if (row.dataset.d === undefined) return;
+    const link = document.createElement("button");
+    link.type = "button";
+    link.className = "details-link";
+    link.textContent = "Details";
     link.setAttribute("aria-expanded", "false");
     row.cells[3].append(link);
   }
-  // Sort the existing DOM, preserving filters, links and opened abstracts.
+  // Sort the existing DOM, preserving filters, links and opened details.
   const collator = new Intl.Collator("en", {numeric: true, sensitivity: "base"});
   const headings = [...table.tHead.rows[0].children];
   let sortColumn = -1, sortAscending = true;
@@ -65,9 +48,9 @@
         const cell = row.cells[column];
         let key = cell?.textContent.trim() || "";
         if (column === 1) key = Number(row.cells[1].textContent) || "";
-        if (column === 5) key = row.dataset.b ? "1" : "";
+        
         const next = row.nextElementSibling;
-        return {row, index, key, detail: next?.classList.contains("abstract-detail") ? next : null};
+        return {row, index, key, detail: next?.classList.contains("details-detail") ? next : null};
       });
       sortable.sort((a, b) => {
         // Unknown/empty values belong after known values in both directions.
@@ -99,9 +82,9 @@
       if (!langs.split(" ").includes(lang)) return false;
     }
     if (tokens.length) {
-      // Source and abstract content is excluded even after expansion, so
+      // Detail content is excluded even after expansion, so
       // search results remain independent of which records were opened.
-      const text = [0,1,2,4].map(i => row.cells[i].textContent).join(" ");
+      const text = [0,1,2].map(i => row.cells[i].textContent).join(" ");
       const folded = fold(text);
       if (!tokens.every(token => folded.includes(token))) return false;
     }
@@ -116,7 +99,7 @@
     const show = matches(row, tokens, lo, hi, lang);
     if (row.hidden === show) row.hidden = !show;
     const detail = row.nextElementSibling;
-    if (detail && detail.classList.contains("abstract-detail")) {
+    if (detail && detail.classList.contains("details-detail")) {
       detail.hidden = !show || detail.dataset.open !== "yes";
     }
     return show;
@@ -140,11 +123,10 @@
   }
   const registered = new WeakSet();
   function register(row, criteria) {
-    if (registered.has(row) || row.cells.length < 5) return;
+    if (registered.has(row) || row.cells.length < 4) return;
     registered.add(row);
     rows.push(row);
-    addSourceLink(row);
-    addAbstractLink(row);
+    addDetails(row);
     if (apply(row,criteria) && !filtering) visibleCount++;
   }
   function run(updateURL = true) {
@@ -160,16 +142,22 @@
     }
     let index = 0, visible = 0;
     filtering = true;
+    tbody.hidden = true;
+    table.setAttribute("aria-busy", "true");
     count.textContent = "Filtering…";
     function step() {
       if (mine !== generation) return;
-      const end = Math.min(index + 1200, rows.length);
+      // Hide once, update in larger batches without laying out intermediate rows,
+      // then reveal the final set in a single paint.
+      const end = Math.min(index + 8192, rows.length);
       for (; index < end; index++) if (apply(rows[index],criteria)) visible++;
       if (index < rows.length) requestAnimationFrame(step);
       else {
         filtering = false;
         visibleCount = visible;
         updateCount();
+        table.setAttribute("aria-busy", "false");
+        tbody.hidden = false;
       }
     }
     requestAnimationFrame(step);
@@ -177,6 +165,9 @@
   function schedule() {
     ++generation;
     filtering = true;
+    tbody.hidden = true;
+    table.setAttribute("aria-busy", "true");
+    count.textContent = "Filtering…";
     clearTimeout(timer);
     timer = setTimeout(run, 180);
   }
@@ -184,7 +175,7 @@
   form.addEventListener("reset", () => { setTimeout(schedule, 0); });
   form.addEventListener("submit", event => { event.preventDefault(); clearTimeout(timer); run(); });
 
-  // A streaming parser can expose a newly started TR before its five cells
+  // A streaming parser can expose a newly started TR before its four cells
   // have been parsed. Register it only after the next publication row starts,
   // or once DOMContentLoaded confirms that the last row is complete.
   let pending = null;
@@ -194,7 +185,7 @@
       const criteria = state();
       for (const record of records) for (const node of record.addedNodes) {
         if (node.nodeType !== 1 || !node.matches("tr[id]") ||
-            node.classList.contains("abstract-detail") || registered.has(node)) continue;
+            node.classList.contains("details-detail") || registered.has(node)) continue;
         if (pending) register(pending,criteria);
         pending = node;
       }
@@ -207,7 +198,7 @@
       // Reconcile exactly once and then allow sorting after loading completes.
       const criteria = state();
       for (const row of table.querySelectorAll("tbody tr[id]")) {
-        if (!row.classList.contains("abstract-detail")) register(row,criteria);
+        if (!row.classList.contains("details-detail")) register(row,criteria);
       }
       loading = false;
       headings.forEach((h, i) => { if (i !== 3) h.firstElementChild.disabled = false; });
@@ -232,80 +223,20 @@
     }
     return blocks.get(key);
   }
-  async function toggleSource(link) {
-    if (link.dataset.loading === "yes") return;
-    const row = link.closest("tr");
-    const cell = row.cells[3];
-    let body = cell.children[1];
-    if (!body) {
-      body = document.createElement("div");
-      body.className = "source-body";
-      body.id = `source-${row.id}`;
-      cell.append(body);
-      link.setAttribute("aria-controls", body.id);
-    }
-    if (link.getAttribute("aria-expanded") === "true") {
-      body.hidden = true;
-      link.textContent = "Show";
-      link.setAttribute("aria-expanded", "false");
-      return;
-    }
-    link.setAttribute("aria-expanded", "true");
-    body.hidden = false;
-    if (body.dataset.loaded !== "yes") {
-      link.dataset.loading = "yes";
-      link.textContent = "Loading…";
-      body.textContent = "";
-      try {
-        const block = await getBlock("sources", sourceIds[Number(row.dataset.s)]);
-        if (!Object.hasOwn(block, row.id)) throw Error("Missing source");
-        const entry = block[row.id];
-        for (const [url, label] of entry.u || []) {
-          // Defense in depth: no HTML injection or non-HTTP(S) URLs.
-          const parsed = new URL(url);
-          if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) continue;
-          const anchor = document.createElement("a");
-          anchor.href = url;
-          anchor.textContent = label;
-          if (body.children.length) body.append(document.createTextNode(" · "));
-          body.append(anchor);
-        }
-        if (typeof entry.j === "string") {
-          const venue = document.createElement("small");
-          venue.textContent = entry.j;
-          body.append(venue);
-        }
-        body.dataset.loaded = "yes";
-      } catch (error) {
-        body.textContent = "Source unavailable. Close and reopen to retry.";
-      } finally {
-        link.dataset.loading = "no";
-      }
-    }
-    link.textContent = "Hide";
-  }
   table.addEventListener("click", async event => {
-    const source = event.target.closest("a.source-link");
-    if (source) {
-      event.preventDefault();
-      await toggleSource(source);
-      return;
-    }
-    const link = event.target.closest("a.abstract-link");
-    if (!link) return;
-    event.preventDefault();
-    if (link.dataset.loading === "yes") return;
+    const link = event.target.closest("button.details-link");
+    if (!link || link.dataset.loading === "yes") return;
     const row = link.closest("tr");
     let detail = row.nextElementSibling;
-    if (!detail || !detail.classList.contains("abstract-detail")) {
+    if (!detail || !detail.classList.contains("details-detail")) {
       detail = document.createElement("tr");
-      detail.id = `abstract-${row.id}`;
-      detail.className = "abstract-detail";
+      detail.id = `details-${row.id}`;
+      detail.className = "details-detail";
       detail.hidden = true;
       const cell = detail.insertCell();
-      cell.colSpan = 6;
+      cell.colSpan = 4;
       const body = document.createElement("div");
-      body.className = "abstract-body";
+      body.className = "details-body";
       cell.append(body);
       row.after(detail);
       link.setAttribute("aria-controls", detail.id);
@@ -314,7 +245,6 @@
     if (detail.dataset.open === "yes") {
       detail.hidden = true;
       detail.dataset.open = "no";
-      link.textContent = "Show";
       link.setAttribute("aria-expanded", "false");
       return;
     }
@@ -322,29 +252,49 @@
       link.dataset.loading = "yes";
       link.textContent = "Loading…";
       try {
-        // Compact numeric indices reference one shared list of content hashes.
-        // Accept older generated pages with a full hash during a cache transition.
-        const index = link.dataset.block;
-        const blockId = /^[0-9a-f]{20}$/.test(index) ? index : abstractIds[Number(index)];
-        const block = await getBlock("abstracts", blockId);
-        if (!Object.hasOwn(block, link.dataset.id)) throw Error("Missing abstract");
-        const entry = block[link.dataset.id];
-        if (typeof entry.t !== "string") throw Error("Invalid abstract");
-        body.replaceChildren(document.createTextNode(entry.t));
-        const attribution = document.createElement("small");
-        attribution.className = "abstract-meta";
-        attribution.textContent = `Source: ${entry.s} · License: ${entry.lic}`;
-        body.append(attribution);
+        const block = await getBlock("details", detailIds[Number(row.dataset.d)]);
+        if (!Object.hasOwn(block, row.id)) throw Error("Missing details");
+        const entry = block[row.id];
+        body.replaceChildren();
+        const section = (label, text) => {
+          const p = document.createElement("p");
+          const heading = document.createElement("strong");
+          heading.textContent = label;
+          p.append(heading);
+          p.append(document.createTextNode(text));
+          body.append(p);
+        };
+        if (typeof entry.o === "string") section("Original title: ", entry.o);
+        let linked = false;
+        for (const [url, label] of entry.u || []) {
+          let parsed;
+          try { parsed = new URL(url); } catch { continue; }
+          if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) continue;
+          const anchor = document.createElement("a");
+          anchor.href = url;
+          anchor.textContent = label;
+          if (linked) body.append(document.createTextNode(" · "));
+          body.append(anchor);
+          linked = true;
+        }
+        if (typeof entry.j === "string") section("Publication: ", entry.j);
+        for (const abstract of entry.b || []) {
+          if (typeof abstract.t !== "string") continue;
+          section("Abstract: ", abstract.t);
+          const attribution = document.createElement("small");
+          attribution.textContent = `Source: ${abstract.s} · License: ${abstract.lic}`;
+          body.append(attribution);
+        }
         body.dataset.loaded = "yes";
       } catch (error) {
-        body.textContent = "Abstract unavailable. Close and reopen to retry.";
+        body.textContent = "Details unavailable. Close and reopen to retry.";
       } finally {
         link.dataset.loading = "no";
+        link.textContent = "Details";
       }
     }
     detail.dataset.open = "yes";
     detail.hidden = row.hidden;
-    link.textContent = "Hide";
     link.setAttribute("aria-expanded", "true");
   });
 })();

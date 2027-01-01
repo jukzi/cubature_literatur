@@ -19,20 +19,18 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 840px; }
 th { text-align: left; background: var(--subtle); position: sticky; top: 0; }
-th:nth-child(1) { width: 34%; }
+th:nth-child(1) { width: 58%; }
 th:nth-child(2) { width: 6%; }
-th:nth-child(3) { width: 19%; }
+th:nth-child(3) { width: 26%; }
 th:nth-child(4) { width: 10%; }
-th:nth-child(5) { width: 25%; }
-th:nth-child(6) { width: 6%; }
 th,td { padding: .38rem .55rem; border-bottom: 1px solid var(--border); vertical-align: top; }
 td { overflow-wrap: anywhere; }
 tr:target { background: var(--subtle); outline: 2px solid var(--link); }
 .table-scroll td:nth-child(2) { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
 small { display: block; font-size: .78rem; }
 a { color: var(--link); text-underline-offset: .15em; }
-.abstract-detail { background: var(--subtle); }
-.abstract-body { margin: .5rem auto; max-width: 100ch; white-space: pre-wrap; }
+.details-detail { background: var(--subtle); }
+.details-body { margin: .5rem auto; max-width: 100ch; white-space: pre-wrap; }
 .abstract-meta { display: block; font-size: .8rem; color: var(--muted); margin-top: .5rem; }
 #count { font-variant-numeric: tabular-nums; font-weight: 600; }
 [hidden] { display: none !important; }
@@ -43,7 +41,6 @@ footer { margin-top: 1.5rem; font-size: .86rem; max-width: 110ch; }
 th[aria-sort="ascending"] .sort-heading::after { content: " ↑"; color: var(--link); }
 th[aria-sort="descending"] .sort-heading::after { content: " ↓"; color: var(--link); }
 
-#publications tbody tr[id]:not(.abstract-detail) td:first-child:empty::after { content: "Translation pending"; color: var(--muted); font-size: .78rem; }
 .sort-heading:disabled { cursor: default; opacity: .8; }
 
 .source-body { margin-top: .25rem; }

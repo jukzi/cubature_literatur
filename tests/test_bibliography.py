@@ -30,8 +30,8 @@ class TableParser(HTMLParser):
     def handle_starttag(self,tag,attrs):
         a=dict(attrs)
         if tag=="table":
-            self.source_ids=a.get("data-sources","").split()
-            self.abstract_ids=a.get("data-abstracts","").split()
+            self.source_ids=a.get("data-details","").split()
+            self.abstract_ids=a.get("data-details","").split()
         if tag=="tr" and "id" in a:self.rows.append(a)
         if tag=="th":self.headers.append(a)
         if tag=="td":self.cells+=1
@@ -56,38 +56,31 @@ class BibliographyTests(unittest.TestCase):
         self.assertEqual(validate(self.data),(2,1))
         out=self.root/"dist";build(self.data,out,"https://example.org/path/")
         index=(out/"all.html").read_text();parser=TableParser();parser.feed(index)
-        self.assertEqual(len(parser.rows),2);self.assertEqual(len(parser.headers),5);self.assertEqual(parser.cells,10)
+        self.assertEqual(len(parser.rows),2);self.assertEqual(len(parser.headers),4);self.assertEqual(parser.cells,8)
         home=(out/"index.html").read_text();hp=TableParser();hp.feed(home)
         self.assertEqual(len(hp.rows),2);self.assertEqual(hp.rows[0]["id"],next(r["id"] for r in publications(self.data) if r["y"] == 1980))
-        self.assertIn('href="all.html"',home);self.assertIn('src="search.js"',home);self.assertIn('src="search.js"',index)
-        self.assertEqual(hp.scripts,["search.js"]);self.assertEqual(parser.scripts,["search.js"])
-        self.assertLess(index.index('<script src="search.js">'),index.index('<tr id='))
-        self.assertNotIn('defer',index.split('<script src="search.js">')[0])
+        self.assertIn('href="all.html"',home);self.assertIn('src="search.js?v=details1"',home);self.assertIn('src="search.js?v=details1"',index)
+        self.assertEqual(hp.scripts,["search.js?v=details1"]);self.assertEqual(parser.scripts,["search.js?v=details1"])
+        self.assertLess(index.index('<script src="search.js?v=details1">'),index.index('<tr id='))
+        self.assertNotIn('defer',index.split('<script src="search.js?v=details1">')[0])
         self.assertFalse(any(a.get("href", "").startswith("all.html#") for a in hp.anchors))
         self.assertIn("<td>1964<td>", index)
         self.assertIn("<td>1980<td>", home)
         self.assertIn('https://example.org/path/all.html',(out/"sitemap.xml").read_text())
-        self.assertEqual(sum("data-b" in r for r in parser.rows),1)
-        for page in (parser,hp):
-            row = next(r for r in page.rows if "data-b" in r)
-            self.assertEqual(row["data-b"], "0")
-            self.assertEqual(len(page.abstract_ids), 1)
-            block = out / "abstracts" / (page.abstract_ids[int(row["data-b"])] + ".json")
-            self.assertIn(row["id"], json.loads(block.read_text()))
         self.assertNotIn("A private-looking",index);self.assertIn("数値積分法",index)
         self.assertFalse(any(a.get("href")=="https://example.org/p?x=1&z=2" for a in parser.anchors))
         self.assertNotIn("DOI (Crossref)",index);self.assertNotIn("10.1234/abc",index);self.assertNotIn("data-k=",index)
-        self.assertEqual(sum("data-s" in r for r in parser.rows),2)
+        self.assertEqual(sum("data-d" in r for r in parser.rows),2)
         for attrs in [*parser.rows,*hp.rows]:
-            source = out/"sources"/(parser.source_ids[int(attrs["data-s"])]+".json")
+            source = out/"details"/(parser.source_ids[int(attrs["data-d"])]+".json")
             self.assertLessEqual(source.stat().st_size,100000)
             item = json.loads(source.read_text())[attrs["id"]]
             self.assertTrue(item["u"])
-        links=[link for path in (out/"sources").glob("*.json") for entry in json.loads(path.read_text()).values() for link in entry.get("u",[])]
+        links=[link for path in (out/"details").glob("*.json") for entry in json.loads(path.read_text()).values() for link in entry.get("u",[])]
         self.assertIn(["https://example.org/p?x=1&z=2","example.org"],links)
         self.assertIn(["https://doi.org/10.1234/abc","DOI (Crossref)"],links)
-        p=next((out/"abstracts").glob("*.json"));self.assertLessEqual(p.stat().st_size,100000)
-        r=next(iter(json.loads(p.read_text()).values()));self.assertIn("<script>",r["t"])
+        p=next((out/"details").glob("*.json"));self.assertLessEqual(p.stat().st_size,100000)
+        r=next(v["b"][0] for v in json.loads(p.read_text()).values() if "b" in v);self.assertIn("<script>",r["t"])
         self.assertEqual(r["lic"],"CC0-1.0")
         build(self.data,out,"https://example.org/path/")
     def test_id_stability_and_completeness(self):
@@ -110,7 +103,8 @@ class BibliographyTests(unittest.TestCase):
         for name in ("all.html", "index.html"):
             html = (out / name).read_text()
             self.assertIn("<td>Cubature formulas<td>", html)
-            self.assertIn("<td>Формулы кубатуры</tr>", html)
+            self.assertNotIn("Формулы кубатуры", html)
+            self.assertIn("Формулы кубатуры", next((out/"details").glob("*.json")).read_text())
             self.assertNotIn("<small>AI translation</small>", html)
             self.assertNotIn("data-tr=", html)
         self.assertEqual(next(publications(self.data))["tr"], "AI translation")
@@ -143,6 +137,11 @@ class BibliographyTests(unittest.TestCase):
     def test_english_inference(self):
         row=self.row();row.pop("language");self.assertEqual(importer.convert(row)["tr"],"source title, English inferred")
         row["title"]="Formules de quadrature pour les fonctions";self.assertNotIn("t",importer.convert(row))
+    def test_multiname_language_codes(self):
+        for alias, code in (("Dutch; Flemish","nl"), ("Spanish; Castilian","es"), ("Catalan; Valencian","ca")):
+            row=self.row()
+            row["language"]=alias
+            self.assertEqual(importer.convert(row)["l"],[code])
     def test_canonical_field_order(self):
         self.data.mkdir()
         row={"o":"Original","a":["Name"],"id":"abc1234","tr":"AI translation","doi":["10.1234/abc"],"t":"English","y":2025}
@@ -170,9 +169,9 @@ class BibliographyTests(unittest.TestCase):
         row={"id":"abc1234","o":"数値積分法","doi":["10.1234/abc"],
              "u":["https://www.semanticscholar.org/paper/Example/abc","https://arxiv.org/abs/1234.5678"],
              "s":["semantic_scholar:abc","crossref:10.1234/abc","openaire:xyz","openalex:https://openalex.org/W123"],"kw":["unique keyword"],"msc":["65D32"],"alt":["unique alternative"]}
-        html=render_row(row,None,source_block=0)
-        self.assertIn("<td><td>",html);self.assertNotIn("data-missing-en",html)
-        self.assertNotIn("https://",html);self.assertIn("data-s=0",html)
+        html=render_row(row,0)
+        self.assertIn("<td>数値積分法<td>",html);self.assertNotIn("data-missing-en",html)
+        self.assertNotIn("https://",html);self.assertIn("data-d=0",html)
         for term in ("data-k=", "unique keyword", "65D32", "unique alternative", "10.1234/abc"):
             self.assertNotIn(term,html)
         source=next(source_entries([row]))
@@ -190,7 +189,7 @@ class BibliographyTests(unittest.TestCase):
         row = dict(id="abc1234", t="English title", l=["en"])
         self.assertNotIn("data-l", render_row(row, None))
         self.assertIn(" data-l>", render_row(dict(id="abc1234", t="English title"), None).split("<td>")[0])
-        self.assertNotIn("data-l", render_row(dict(id="abc1234", o="タイトル"), None))
+        self.assertIn(" data-l>", render_row(dict(id="abc1234", o="タイトル"), None))
         self.assertIn("data-l=ja", render_row(dict(id="abc1234", t="English title", l=["ja"]), None))
         self.assertIn('data-l="en ja"', render_row(dict(id="abc1234", t="English title", l=["en","ja"]), None))
 
@@ -208,14 +207,14 @@ class BibliographyTests(unittest.TestCase):
         parser = TableParser()
         parser.feed(page)
         self.assertEqual(len(parser.rows),1)
-        links = [link[0] for p in (out/"sources").glob("*.json") for entry in json.loads(p.read_text()).values() for link in entry.get("u",[])]
+        links = [link[0] for p in (out/"details").glob("*.json") for entry in json.loads(p.read_text()).values() for link in entry.get("u",[])]
         self.assertIn("https://doi.org/10.1234/abc",links)
         self.assertIn("https://doi.org/10.1234/def",links)
         self.assertEqual(len(list(publications(self.data))),2)
         text = render_row(dict(id="abc1234", t="L'ère & \"critique\"", o="<tag>", a=["O'Neill"]),None)
         self.assertIn("L'ère &amp; \"critique\"",text)
         self.assertIn("O'Neill",text)
-        self.assertIn("&lt;tag&gt;",text)
+        self.assertNotIn("&lt;tag&gt;",text)
 
     def test_document_template_rejected_but_inline_math_allowed(self):
         row = dict(id="abc1234", t=r"Generalizing CAS elements in C1\documentclass[12pt]{minimal} \begin{document}C^1", tr="source")
