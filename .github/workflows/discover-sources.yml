@@ -1,0 +1,150 @@
+name: Discover bibliography sources
+
+on:
+  schedule:
+    - cron: '27 3 2 * *'
+  workflow_dispatch:
+    inputs:
+      start:
+        description: 'First UTC date (YYYY-MM-DD; default: 40-day lookback)'
+        required: false
+        type: string
+      end:
+        description: 'Last UTC date (YYYY-MM-DD; default: yesterday)'
+        required: false
+        type: string
+      provider:
+        description: 'Metadata providers'
+        type: choice
+        options: [all, crossref, datacite, arxiv]
+        default: all
+      max_pages:
+        description: 'Max pages per query (1–25); narrow date range to resume partial queries'
+        type: number
+        default: 10
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: bibliography-source-discovery
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check for an outstanding discovery review
+        id: pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pending=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" |
+            jq -s 'add | any(.[]; .head.ref | startswith("automation/bibliography-discovery-"))')
+          echo "pending=$pending" >> "$GITHUB_OUTPUT"
+          if [ "$pending" = true ]; then
+            echo "A discovery PR is already awaiting review. Rerun missed dates manually after review." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Checkout exact main commit
+        if: steps.pending.outputs.pending == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          format=sha1
+          if [ "${#GITHUB_SHA}" -eq 64 ]; then format=sha256; fi
+          git init --object-format="$format" .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.extraHeader=AUTHORIZATION: basic $auth" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-python@v6
+        if: steps.pending.outputs.pending == 'false'
+        with:
+          python-version: '3.12'
+      - name: Query and import metadata
+        if: steps.pending.outputs.pending == 'false'
+        env:
+          START_DATE: ${{ inputs.start }}
+          END_DATE: ${{ inputs.end }}
+          PROVIDER: ${{ inputs.provider }}
+          MAX_PAGES: ${{ inputs.max_pages }}
+        run: |
+          set -euo pipefail
+          args=(--summary "$RUNNER_TEMP/discovery-audit.jsonl" --max-pages "${MAX_PAGES:-10}")
+          if [ -n "$START_DATE" ]; then args+=(--start "$START_DATE"); fi
+          if [ -n "$END_DATE" ]; then args+=(--end "$END_DATE"); fi
+          if [ -n "$PROVIDER" ] && [ "$PROVIDER" != all ]; then args+=(--providers "$PROVIDER"); fi
+          python tools/discover.py "${args[@]}"
+      - name: Report query coverage
+        if: always() && steps.pending.outputs.pending == 'false'
+        run: |
+          if [ -f "$RUNNER_TEMP/discovery-audit.jsonl" ]; then
+            {
+              echo '### Source query audit (UTC)'
+              echo 'Distinct results, accepted candidates, actual pages; partial queries need narrower dates or retry.'
+              echo '<pre>'
+              cat "$RUNNER_TEMP/discovery-audit.jsonl"
+              echo '</pre>'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Check for actual publication changes
+        if: steps.pending.outputs.pending == 'false'
+        id: delta
+        run: |
+          set -euo pipefail
+          git add -- 'data/publications-*.jsonl' data/search_audit.jsonl
+          changed=false
+          if ! git diff --cached --quiet -- 'data/publications-*.jsonl'; then changed=true; fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          if [ "$changed" = false ]; then
+            echo 'No publication metadata delta; no PR.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -n "$(git status --porcelain -- 'data/abstracts-*.jsonl' data/atlas_audit.jsonl)" ]; then
+            echo 'Unexpected abstract or Atlas audit modification; refusing review PR.' >&2
+            exit 1
+          fi
+      - name: Validate review candidate
+        if: steps.delta.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          python tools/validate.py
+          python -m unittest discover -s tests
+          node tests/test_search.js
+          python tools/build.py
+      - name: Create review pull request (never merge)
+        if: steps.delta.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          branch="automation/bibliography-discovery-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git switch -c "$branch"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Discover bibliography metadata from public APIs"
+          latest=$(git -c "http.extraHeader=AUTHORIZATION: basic $auth" ls-remote origin refs/heads/main | cut -f1)
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "::warning::main advanced; rerun discovery on latest main to avoid conflicting bibliography shards."
+            exit 1
+          fi
+          git -c "http.extraHeader=AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$branch"
+          cat > "$RUNNER_TEMP/discovery-pr.md" <<'EOF'
+          Automated discovery from public bibliographic APIs. This is a review candidate, not an exhaustive bibliography or relevance assessment. Metadata only; no abstracts or new translations. Query dates, page counts, retrieved totals and failures are recorded in the search audit. The corpus validator, Python and browser unit tests, and static build passed locally in the Action. No direct main push or merge.
+
+          If GitHub asks to approve PR workflows, a maintainer must do so. Review candidate relevance and uncertain editions before merging.
+          EOF
+          if ! gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+            --title "Discover bibliography metadata ($(date -u +%F))" \
+            --body-file "$RUNNER_TEMP/discovery-pr.md"; then
+            echo "::error::Review PR could not be created. Check Settings > Actions > General > Workflow permissions > Allow GitHub Actions to create and approve pull requests. The validated branch is available for manual review: $branch"
+            exit 1
+          fi
