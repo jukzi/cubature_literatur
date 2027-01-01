@@ -62,6 +62,7 @@ class BibliographyTests(unittest.TestCase):
         for page in (home,index):
             self.assertNotIn("data-l", page)
             self.assertNotIn('id="lang"', page)
+            self.assertIn('<a href="https://github.com/jukzi/cubature_literatur">GitHub</a></nav>', page)
         self.assertIn('href="all.html"',home);self.assertIn('src="search.js?v=details2"',home);self.assertIn('src="search.js?v=details2"',index)
         self.assertEqual(hp.scripts,["search.js?v=details2"]);self.assertEqual(parser.scripts,["search.js?v=details2"])
         self.assertLess(index.index('<script src="search.js?v=details2">'),index.index('<tr id='))
