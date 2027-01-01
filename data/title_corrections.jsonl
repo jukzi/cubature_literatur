@@ -30,3 +30,4 @@
 {"id":"9PmRTqT","source":"https://api.crossref.org/works/10.1007/s40304-020-00220-9","reason":"Remove corrupted formula-as-full-LaTeX document template. Alternate title fragment is an ingestion artefact, not a title variant."}
 {"id":"zp1h3WB","source":"https://api.crossref.org/works/10.1007/s11242-015-0575-9","reason":"Remove corrupted formula-as-full-LaTeX document template. Alternate title fragment is an ingestion artefact, not a title variant."}
 {"id":"iQSeSSy","source":"https://api.crossref.org/works/10.1007/s00366-025-02105-3","reason":"Remove corrupted formula-as-full-LaTeX document template. Alternate title fragment is an ingestion artefact, not a title variant."}
+{"id":"OVg58EH","source":"https://zbmath.org/3591295","reason":"Remove publisher, date and Atlas commentary from the book title. Original citation retained in Atlas audit."}

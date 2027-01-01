@@ -9,7 +9,7 @@ from pathlib import Path
 import shutil
 import tempfile
 from urllib.parse import quote, urlsplit
-from common import abstracts as abstract_records, dataset_paths, write_dataset, replace_dataset, HARD_BYTES, publications, publication_paths, write_publications, replace_publications, ROOT, compact, records, valid_url, duplicate_aliases, display_publications, alias_metadata
+from common import abstracts as abstract_records, dataset_paths, write_dataset, replace_dataset, HARD_BYTES, publications, publication_paths, write_publications, replace_publications, ROOT, compact, records, valid_url, display_reviews, duplicate_aliases, display_publications, alias_metadata
 from validate import validate
 from normalize_titles import clean_title
 
@@ -117,6 +117,8 @@ def provider_links(row):
             continue
         if providers:
             label = ("DOI (" + ", ".join(providers) + ")") if label == "DOI" else ", ".join(providers)
+        if row.get("grouped") and url.startswith("https://doi.org/"):
+            label = url.removeprefix("https://doi.org/")
         rendered.append([url, label])
     return rendered
 
@@ -202,12 +204,23 @@ def recent_key(row):
 def build(data, out, base_url, home_budget=HOME_BYTES):
     raw_count, abstract_count = validate(data)
     aliases = duplicate_aliases(data)
-    count = raw_count - len(aliases)
-    extras = alias_metadata(data, aliases)
+    excluded, grouped = display_reviews(data)
+    primaries = set(grouped.values())
+    targets = {**aliases, **grouped}
+    count = raw_count - len(targets) - len(excluded)
+    extras = alias_metadata(data, targets)
+
+    def visible_rows():
+        for row in display_publications(data, targets, extras):
+            if row["id"] in excluded:
+                continue
+            if row["id"] in primaries:
+                row["grouped"] = True
+            yield row
+
     if not valid_url(base_url):
         raise ValueError("base-url must be a public HTTP(S) URL")
     base_url = base_url.rstrip("/") + "/"
-    pub_path = Path(data)
     out = Path(out).absolute()
     out.parent.mkdir(parents=True, exist_ok=True)
     if out.exists() and not (out / ".generated-bibliography").is_file():
@@ -215,7 +228,7 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
     with tempfile.TemporaryDirectory(prefix="bibliography-build-", dir=out.parent) as temp:
         site = Path(temp) / "site"
         site.mkdir()
-        mapping = block_files(details_entries(display_publications(pub_path, aliases, extras), abstract_records(data), aliases), site / "details")
+        mapping = block_files(details_entries(visible_rows(), abstract_records(data), targets), site / "details")
         detail_ids = sorted(set(mapping.values()))
         detail_indices = {block: i for i, block in enumerate(detail_ids)}
         mapping = {rid: detail_indices[block] for rid, block in mapping.items()}
@@ -226,7 +239,7 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
         with (site / "all.html").open("w", encoding="utf-8", newline="\n") as file:
             file.write(before)
             # All records remain visible HTML on one page, without a JS index.
-            for row in display_publications(pub_path, aliases, extras):
+            for row in visible_rows():
                 file.write(render_row(row, mapping.get(row["id"])))
                 if row.get("y"):
                     y = row["y"]
@@ -235,11 +248,19 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
             file.write(after)
         full_size = (site / "all.html").stat().st_size
         years = (first_year, last_year) if first_year is not None else None
+        # Include both shared assets in the initial download budget.
+        for asset in ("style.css", "search.js"):
+            # Keep source comments and indentation out of the initial download.
+            source = (ROOT / "web" / asset).read_text(encoding="utf-8")
+            lines = (line.strip() for line in source.splitlines())
+            text = "\n".join(line for line in lines if line and not line.startswith("//"))
+            (site / asset).write_text(text, encoding="utf-8")
+            home_budget -= (site / asset).stat().st_size
         # Bounded top-k selection, stable title/id ordering within each year.
         # Every row requires more than 40 bytes of markup, so no successful
         # 1.8 MB index could contain more than this many rows. Undated entries
         # stay accessible in all.html, not the recent-by-year selection.
-        recent_candidates = heapq.nsmallest(home_budget//40+1, (row for row in display_publications(pub_path, aliases, extras) if row.get("y")), key=recent_key)
+        recent_candidates = heapq.nsmallest(home_budget//40+1, (row for row in visible_rows() if row.get("y")), key=recent_key)
         recent_rows = []
         row_bytes = 0
         # Reserve a conservative upper bound for header/footer including the
@@ -261,8 +282,6 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
             file.write(after)
         if (site / "index.html").stat().st_size > home_budget:
             raise ValueError(f"Recent publications page exceeds the {home_budget:,}-byte limit")
-        for asset in ("style.css", "search.js"):
-            shutil.copyfile(ROOT / "web" / asset, site / asset)
         (site / "sitemap.xml").write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>{escape(base_url)}</loc></url><url><loc>{escape(base_url+"all.html")}</loc></url></urlset>\n', encoding="utf-8")
         (site / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {base_url}sitemap.xml\n",encoding="utf-8")
         (site / ".nojekyll").touch()

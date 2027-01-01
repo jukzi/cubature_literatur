@@ -45,13 +45,15 @@ class Row extends Element {
   table.querySelectorAll = selector => selector.includes("data-b") ? [first] : [first,second];
   const fields={};for(const id of ["q","from","to"])fields[id]=Object.assign(new Element("input"),{id,value:""});
   fields.count=new Element("p");fields.count.dataset.recent="1";fields.filters=new Element("form");fields.filters.hidden=true;
-  const document={querySelector:s=>s==="#publications"?table:fields.filters,getElementById:id=>fields[id],createElement:tag=>tag==="tr"?new Row("",{},[]):new Element(tag),createTextNode:text=>new Element("text",text),createDocumentFragment:()=>new Element("fragment")};
+  const nav={href:"all.html"};
+  const document={querySelector:s=>s===".count-navigation a"?nav:s==="#publications"?table:fields.filters,getElementById:id=>fields[id],createElement:tag=>tag==="tr"?new Row("",{},[]):new Element(tag),createTextNode:text=>new Element("text",text),createDocumentFragment:()=>new Element("fragment")};
   let requests=0;
   let deferFrames=false, frames=[];
   vm.runInNewContext(fs.readFileSync("web/search.js","utf8"),{document,URL,URLSearchParams,location:{href:"https://example.test/",search:""},history:{replaceState(){}},setTimeout:fn=>{fn();return 1},clearTimeout(){},requestAnimationFrame:fn=>deferFrames?frames.push(fn):fn(),fetch:async url=>{assert.equal(url,`details/${block}.json`);requests++;return {ok:true,json:async()=>({xGhz2sF:{u:[["https://doi.org/10.1234/abc","DOI"],["javascript:alert(1)","bad"]],j:"<script>Journal</script>",o:"Original hidden title",b:[{t:"<script>literal text</script>",s:"arXiv",lic:"CC0-1.0"}]},abC1234:{j:"Second journal"}})}}});
   assert.equal(fields.filters.hidden,false);assert.equal(table.tHead.rows[0].children.length,4);assert.equal(first.cells.length,4);assert.equal(second.cells.length,4);assert.equal(requests,0);assert.equal(fields.count.textContent,"2 recent");
   deferFrames=true;
   fields.q.value="鈴木";fields.filters.events.input();
+  assert.equal(new URL(nav.href).searchParams.get("q"),"鈴木");
   assert.equal(tbody.hidden,true);assert.equal(table.attributes["aria-busy"],"true");
   assert.match(fields.count.textContent,/Filtering/);
   while(frames.length)frames.shift()();
@@ -61,7 +63,9 @@ class Row extends Element {
   fields.q.value="orthogonal weights";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(second.hidden,true);
   fields.q.value="Gaussian quadrature";fields.filters.events.input();assert.equal(first.hidden,false);assert.equal(second.hidden,true);
   fields.q.value="";fields.from.value="1970";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(second.hidden,false);
+  assert.equal(new URL(nav.href).search, "?from=1970");
   fields.from.value="";fields.filters.events.reset();assert.equal(first.hidden,false);assert.equal(second.hidden,false);
+  assert.equal(new URL(nav.href).search, "");
   assert.equal(requests,0);
   const link=first.cells[3].children[0];assert.equal(link.textContent,"Details");
   await table.events.click({target:link,preventDefault(){}});

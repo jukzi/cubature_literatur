@@ -2,7 +2,7 @@
 """Validate the JSONL corpus, including cross-record identity integrity."""
 import argparse
 from pathlib import Path
-from common import abstracts as abstract_records, dataset_paths, write_dataset, replace_dataset, HARD_BYTES, publications, publication_paths, write_publications, replace_publications, ROOT, records, validate_pub, validate_abstract, identities, require, CA_STATES, PUB_ORDER, ABS_ORDER, duplicate_aliases
+from common import abstracts as abstract_records, dataset_paths, write_dataset, replace_dataset, HARD_BYTES, publications, publication_paths, write_publications, replace_publications, ROOT, records, validate_pub, validate_abstract, identities, require, CA_STATES, PUB_ORDER, ABS_ORDER, display_reviews, duplicate_aliases
 
 
 def validate(data):
@@ -30,6 +30,11 @@ def validate(data):
         require(rid not in abstracts, f"duplicate abstract: {rid}")
         abstracts.add(rid)
     aliases = duplicate_aliases(data)
+    excluded, grouped = display_reviews(data)
+    reviewed = excluded | set(grouped) | set(grouped.values())
+    require(reviewed <= ids, "unknown display review ID")
+    require(not reviewed.intersection(aliases) and not reviewed.intersection(aliases.values()), "display review conflicts with duplicate")
+    require(not excluded.intersection(atlas_states), "cannot hide Atlas references")
     require(set(aliases) | set(aliases.values()) <= ids, "unknown duplicate alias or canonical ID")
     require(not (set(aliases) & abstracts), "duplicate alias has a licensed abstract; resolve without losing it")
     require((data/"search_audit.jsonl").stat().st_size <= HARD_BYTES, "search audit exceeds shard size; split before adding queries")

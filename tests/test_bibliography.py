@@ -67,10 +67,10 @@ class BibliographyTests(unittest.TestCase):
         self.assertIn(f'Load all years: 1964-1980 ({page_size_label((out/"all.html").stat().st_size)})',home)
         self.assertNotIn("Cubature Atlas",home.split("</header>")[0])
         self.assertIn("Cubature Atlas",home.split("<footer>")[1])
-        self.assertIn('href="all.html"',home);self.assertIn('src="search.js?v=details3"',home);self.assertIn('src="search.js?v=details3"',index)
-        self.assertEqual(hp.scripts,["search.js?v=details3"]);self.assertEqual(parser.scripts,["search.js?v=details3"])
-        self.assertLess(index.index('<script src="search.js?v=details3">'),index.index('<tr id='))
-        self.assertNotIn('defer',index.split('<script src="search.js?v=details3">')[0])
+        self.assertIn('href="all.html"',home);self.assertIn('src="search.js?v=4"',home);self.assertIn('src="search.js?v=4"',index)
+        self.assertEqual(hp.scripts,["search.js?v=4"]);self.assertEqual(parser.scripts,["search.js?v=4"])
+        self.assertLess(index.index('<script src="search.js?v=4">'),index.index('<tr id='))
+        self.assertNotIn('defer',index.split('<script src="search.js?v=4">')[0])
         self.assertFalse(any(a.get("href", "").startswith("all.html#") for a in hp.anchors))
         self.assertIn("<td>1964<td>", index)
         self.assertIn("<td>1980<td>", home)
@@ -197,6 +197,29 @@ class BibliographyTests(unittest.TestCase):
         for langs in ([], ["en"], ["ja"], ["en", "ja"], ["unknown"]):
             self.assertNotIn("data-l", render_row(dict(id="abc1234", t="English title", o="タイトル", l=langs), None))
         self.assertIn("タイトル", render_row(dict(id="abc1234", o="タイトル", l=["ja"]), None))
+
+    def test_reviewed_related_works_and_scope(self):
+        self.import_rows([self.row(), dict(title="Software", authors="A. Example", year="1964", source_ids="crossref:xyz", doi="10.1234/def"),
+                          dict(title="Off topic", authors="B. Example", year="2030", source_ids="crossref:other", doi="10.1234/ghi")])
+        ids = {row.get("t") or row["o"]: row["id"] for row in publications(self.data)}
+        primary = next(i for t, i in ids.items() if t not in ("Software", "Off topic"))
+        ledger = self.data / "display_reviews.jsonl"
+        group = dict(id=ids["Software"], action="group", primary=primary, reason="Associated release")
+        exclude = dict(id=ids["Off topic"], action="exclude", reason="Out of scope")
+        ledger.write_text(compact(group)+"\n"+compact(exclude)+"\n")
+        out = self.root / "dist"
+        build(self.data, out, "https://example.org/path/")
+        for name in ("all.html", "index.html"):
+            page = (out / name).read_text()
+            self.assertNotIn("Off topic", page)
+            self.assertIn(ids["Software"], page)
+        details = "".join(p.read_text() for p in (out / "details").glob("*.json"))
+        self.assertIn("10.1234/abc", details)
+        self.assertIn("10.1234/def", details)
+        self.assertNotIn("10.1234/ghi", details)
+        ledger.write_text(compact(dict(group, primary=ids["Software"]))+"\n")
+        with self.assertRaisesRegex(ValueError, "visible primaries"):
+            validate(self.data)
 
     def test_evidence_backed_display_aliases_and_literal_quotes(self):
         rows = [self.row(), dict(title="Same paper", authors="A. Example", year="1964", source_ids="crossref:xyz", doi="10.1234/def")]
