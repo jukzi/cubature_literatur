@@ -121,7 +121,9 @@ jobs:
       - name: Create review pull request (never merge)
         if: steps.delta.outputs.changed == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          # Optional repository credential, as in Cubature Atlas. Exposed only here.
+          GH_TOKEN: ${{ secrets.AUTO_SEARCH_TOKEN || github.token }}
+          READ_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
@@ -131,7 +133,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Discover bibliography metadata from public APIs"
-          latest=$(git -c "http.extraHeader=AUTHORIZATION: basic $auth" ls-remote origin refs/heads/main | cut -f1)
+          read_auth=$(printf 'x-access-token:%s' "$READ_TOKEN" | base64 -w0)
+          echo "::add-mask::$read_auth"
+          latest=$(git -c "http.extraHeader=AUTHORIZATION: basic $read_auth" ls-remote origin refs/heads/main | cut -f1)
           if [ "$latest" != "$GITHUB_SHA" ]; then
             echo "::warning::main advanced; rerun discovery on latest main to avoid conflicting bibliography shards."
             exit 1
@@ -145,6 +149,6 @@ jobs:
           if ! gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
             --title "Discover bibliography metadata ($(date -u +%F))" \
             --body-file "$RUNNER_TEMP/discovery-pr.md"; then
-            echo "::error::Review PR could not be created. Check Settings > Actions > General > Workflow permissions > Allow GitHub Actions to create and approve pull requests. The validated branch is available for manual review: $branch"
+            echo "::error::Review PR could not be created. Check the optional AUTO_SEARCH_TOKEN repository access, expiry and Contents/Pull requests permissions. If using the built-in GITHUB_TOKEN, check Settings > Actions > General > Workflow permissions > Allow GitHub Actions to create and approve pull requests. The validated branch is available for manual review: $branch"
             exit 1
           fi
