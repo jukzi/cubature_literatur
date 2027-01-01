@@ -48,7 +48,7 @@ class Row extends Element {
   const document={querySelector:s=>s==="#publications"?table:fields.filters,getElementById:id=>fields[id],createElement:tag=>tag==="tr"?new Row("",{},[]):new Element(tag),createTextNode:text=>new Element("text",text),createDocumentFragment:()=>new Element("fragment")};
   let requests=0, sourceRequests=0;
   vm.runInNewContext(fs.readFileSync("web/search.js","utf8"),{document,URL,URLSearchParams,location:{href:"https://example.test/",search:""},history:{replaceState(){}},setTimeout:fn=>{fn();return 1},clearTimeout(){},requestAnimationFrame:fn=>fn(),fetch:async url=>{if(url===`sources/${sourceBlock}.json`){sourceRequests++;return {ok:true,json:async()=>({xGhz2sF:{u:[["https://doi.org/10.1234/abc","DOI (Crossref)"],["javascript:alert(1)","bad"]],j:"<script>Journal</script>"},abC1234:{j:"Second journal"}})}}assert.equal(url,`abstracts/${block}.json`);requests++;return {ok:true,json:async()=>({xGhz2sF:{t:"<script>literal text</script>",s:"arXiv",lic:"CC0-1.0"}})}}});
-  assert.equal(fields.filters.hidden,false);assert.equal(table.tHead.rows[0].children[5].textContent,"Abstract");assert.equal(first.cells.length,6);assert.equal(second.cells.length,5);assert.equal(requests,0);assert.equal(sourceRequests,0);
+  assert.equal(fields.filters.hidden,false);assert.equal(table.tHead.rows[0].children[5].textContent,"Abstract");assert.equal(first.cells.length,6);assert.equal(second.cells.length,5);assert.equal(requests,0);assert.equal(sourceRequests,0);assert.equal(fields.count.textContent,"2 publications");
   fields.q.value="鈴木";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(second.hidden,false);assert.match(fields.count.textContent,/1 of 2/);
   fields.q.value="crossref:10.1234/abc";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(second.hidden,true);
   fields.q.value="orthogonal weights";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(second.hidden,true);
@@ -77,14 +77,14 @@ class Row extends Element {
   fields.lang.value="ja";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(detail.hidden,true);assert.equal(second.hidden,false);
   // Simulate the parser streaming rows one at a time, including a partial
   // row at a network chunk boundary and an early user search.
-  {
+  for (const expected of [3,4]) {
     const streamingTable=new Element("table");
     streamingTable.tHead={rows:[new Element("tr")]};
     for(const label of ["Title (EN)","Year","Authors","Source","Original"]) streamingTable.tHead.rows[0].append(new Element("th",label));
     const streamBody=new Element("tbody");streamingTable.tBodies=[streamBody];
     streamingTable.querySelectorAll=()=>streamBody.children.filter(r=>r.tag==="tr");
     const f={};for(const id of ["q","from","to","lang"])f[id]=Object.assign(new Element("input"),{id,value:""});
-    f.count=new Element("p");f.count.dataset.total="3";f.filters=new Element("form");f.filters.hidden=true;
+    f.count=new Element("p");f.count.dataset.total=String(expected);f.filters=new Element("form");f.filters.hidden=true;
     let callback, complete;
     const doc={readyState:"loading",querySelector:s=>s==="#publications"?streamingTable:f.filters,getElementById:id=>f[id],
       createElement:tag=>tag==="tr"?new Row("",{},[]):new Element(tag),createDocumentFragment:()=>new Element("fragment"),
@@ -95,16 +95,17 @@ class Row extends Element {
       setTimeout:fn=>{fn();return 1},clearTimeout(){},requestAnimationFrame:fn=>fn()});
     const add=(id,cells)=>{const r=new Row(id,{},cells);r.nodeType=1;r.matches=s=>s==="tr[id]";streamBody.append(r);callback([{addedNodes:[r]}]);return r;};
     assert.equal(f.filters.hidden,false);
+    assert.equal(f.count.textContent,`0 of ${expected} publications loaded…`);
     const a=add("AAA1234",["Gaussian quadrature","1964","Ada","DOI",""]);
     const b=add("BBB1234",["Numerical integration","2000"]);
     f.q.value="quadrature";f.filters.events.input();
-    assert.match(f.count.textContent,/1 of 1 loaded/);assert.equal(a.hidden,false);
+    assert.equal(f.count.textContent,`1 match · 1 of ${expected} publications loaded…`);assert.equal(a.hidden,false);
     assert.equal(streamingTable.tHead.rows[0].children[1].children[0].disabled,true);
     for(const value of ["Bob","DOI",""])b.cells.push(new Element("td",value));
     const c=add("CCC1234",["Cubature quadrature","2025","Charlie","DOI",""]);
-    assert.equal(b.hidden,true);assert.match(f.count.textContent,/1 of 2 loaded/);
+    assert.equal(b.hidden,true);assert.equal(f.count.textContent,`1 match · 2 of ${expected} publications loaded…`);
     complete();
-    assert.equal(c.hidden,false);assert.equal(f.count.textContent,"2 of 3 publications");
+    assert.equal(c.hidden,false);assert.equal(f.count.textContent,expected === 3 ? "2 of 3 publications" : "2 matches · 3 of 4 publications loaded (incomplete). Reload to try again.");
     const sort=streamingTable.tHead.rows[0].children[1].children[0];assert.equal(sort.disabled,false);sort.events.click();
     assert.deepEqual(streamBody.children.map(r=>r.id),["CCC1234","BBB1234","AAA1234"]);
   }

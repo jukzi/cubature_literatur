@@ -134,7 +134,7 @@ def source_entries(rows):
             yield entry
 
 
-def render_row(row, block, permalink_base="", source_block=None):
+def render_row(row, block, source_block=None):
     rid = row["id"]
     year = str(row.get("y", ""))
     langs = row.get("l", [])
@@ -152,7 +152,7 @@ def render_row(row, block, permalink_base="", source_block=None):
     # The HTML standard permits omission of td end tags when followed by a td
     # or the end of the row. This saves five repeated tags per publication.
     # Year text is the single source of truth for the year filter.
-    return (f'<tr{attributes}><td>{english}<td><a href={permalink_base}#{rid}>{year or "—"}</a><td>{escape(authors)}'
+    return (f'<tr{attributes}><td>{english}<td>{year or "—"}<td>{escape(authors)}'
             f'<td><td>{escape(original)}</tr>\n')
 
 
@@ -229,7 +229,7 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
         b,a = page_parts(template,count,languages,base_url,count,True)
         overhead = len(b.encode("utf-8")) + len(a.encode("utf-8"))
         for row in recent_candidates:
-            rendered = render_row(row, mapping.get(row["id"]), "all.html", source_mapping.get(row["id"]))
+            rendered = render_row(row, mapping.get(row["id"]), source_mapping.get(row["id"]))
             size = len(rendered.encode("utf-8"))
             if row_bytes + size + overhead > home_budget:
                 break
