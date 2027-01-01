@@ -2,8 +2,8 @@
 (() => {
   const table = document.querySelector("#publications");
   const form = document.querySelector("#filters");
-  const fields = ["q", "from", "to", "lang"].map(id => document.getElementById(id));
-  const [query, from, to, language] = fields;
+  const fields = ["q", "from", "to"].map(id => document.getElementById(id));
+  const [query, from, to] = fields;
   const count = document.getElementById("count");
   const tbody = table.tBodies[0];
   const detailIds = (table.dataset.details || "").split(" ");
@@ -69,18 +69,9 @@
   let generation = 0;
   let timer;
   const fold = value => value.normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase();
-  function matches(row, tokens, lo, hi, lang) {
+  function matches(row, tokens, lo, hi) {
     const year = Number(row.cells[1].textContent);
     if ((lo && (!year || year < lo)) || (hi && (!year || year > hi))) return false;
-    if (lang) {
-      // New pages omit the default en marker. A bare data-l denotes an
-      // unknown source language even when a translated English title exists.
-      // Old cached pages retain their original missing-is-unknown behavior.
-      const langs = row.dataset.l === undefined
-        ? (table.dataset.langDefault === "en" && row.cells[0].textContent.trim() ? "en" : "unknown")
-        : (row.dataset.l || "unknown");
-      if (!langs.split(" ").includes(lang)) return false;
-    }
     if (tokens.length) {
       // Detail content is excluded even after expansion, so
       // search results remain independent of which records were opened.
@@ -92,11 +83,11 @@
   }
   function state() {
     return {tokens: fold(query.value.trim()).split(/\s+/).filter(Boolean),
-      lo: Number(from.value), hi: Number(to.value), lang: language.value};
+      lo: Number(from.value), hi: Number(to.value)};
   }
   function apply(row, criteria) {
-    const {tokens,lo,hi,lang} = criteria;
-    const show = matches(row, tokens, lo, hi, lang);
+    const {tokens,lo,hi} = criteria;
+    const show = matches(row, tokens, lo, hi);
     if (row.hidden === show) row.hidden = !show;
     const detail = row.nextElementSibling;
     if (detail && detail.classList.contains("details-detail")) {
@@ -109,7 +100,7 @@
     const visible = visibleCount.toLocaleString("en-US");
     const total = expected.toLocaleString("en-US");
     const criteria = state();
-    const filtered = criteria.tokens.length || criteria.lo || criteria.hi || criteria.lang;
+    const filtered = criteria.tokens.length || criteria.lo || criteria.hi;
     const matchesText = filtered ? `${visible} ${visibleCount === 1 ? "match" : "matches"} · ` : "";
     if (loading) {
       count.textContent = matchesText + (expected
@@ -134,6 +125,7 @@
     const criteria = state();
     if (updateURL) {
       const url = new URL(location.href);
+      url.searchParams.delete("lang");
       for (const field of fields) {
         if (field.value) url.searchParams.set(field.id, field.value);
         else url.searchParams.delete(field.id);

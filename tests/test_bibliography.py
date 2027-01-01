@@ -59,10 +59,13 @@ class BibliographyTests(unittest.TestCase):
         self.assertEqual(len(parser.rows),2);self.assertEqual(len(parser.headers),4);self.assertEqual(parser.cells,8)
         home=(out/"index.html").read_text();hp=TableParser();hp.feed(home)
         self.assertEqual(len(hp.rows),2);self.assertEqual(hp.rows[0]["id"],next(r["id"] for r in publications(self.data) if r["y"] == 1980))
-        self.assertIn('href="all.html"',home);self.assertIn('src="search.js?v=details1"',home);self.assertIn('src="search.js?v=details1"',index)
-        self.assertEqual(hp.scripts,["search.js?v=details1"]);self.assertEqual(parser.scripts,["search.js?v=details1"])
-        self.assertLess(index.index('<script src="search.js?v=details1">'),index.index('<tr id='))
-        self.assertNotIn('defer',index.split('<script src="search.js?v=details1">')[0])
+        for page in (home,index):
+            self.assertNotIn("data-l", page)
+            self.assertNotIn('id="lang"', page)
+        self.assertIn('href="all.html"',home);self.assertIn('src="search.js?v=details2"',home);self.assertIn('src="search.js?v=details2"',index)
+        self.assertEqual(hp.scripts,["search.js?v=details2"]);self.assertEqual(parser.scripts,["search.js?v=details2"])
+        self.assertLess(index.index('<script src="search.js?v=details2">'),index.index('<tr id='))
+        self.assertNotIn('defer',index.split('<script src="search.js?v=details2">')[0])
         self.assertFalse(any(a.get("href", "").startswith("all.html#") for a in hp.anchors))
         self.assertIn("<td>1964<td>", index)
         self.assertIn("<td>1980<td>", home)
@@ -185,13 +188,10 @@ class BibliographyTests(unittest.TestCase):
         self.assertNotIn("Journal title",render_row(no_link,None))
         fallback=next(source_entries([{"id":"abc1234","o":"Title","s":["semantic_scholar:abc"]}]))
         self.assertEqual(fallback["u"][0][0],"https://www.semanticscholar.org/paper/abc")
-    def test_compact_language_attributes_preserve_unknown(self):
-        row = dict(id="abc1234", t="English title", l=["en"])
-        self.assertNotIn("data-l", render_row(row, None))
-        self.assertIn(" data-l>", render_row(dict(id="abc1234", t="English title"), None).split("<td>")[0])
-        self.assertIn(" data-l>", render_row(dict(id="abc1234", o="タイトル"), None))
-        self.assertIn("data-l=ja", render_row(dict(id="abc1234", t="English title", l=["ja"]), None))
-        self.assertIn('data-l="en ja"', render_row(dict(id="abc1234", t="English title", l=["en","ja"]), None))
+    def test_no_language_attributes(self):
+        for langs in ([], ["en"], ["ja"], ["en", "ja"], ["unknown"]):
+            self.assertNotIn("data-l", render_row(dict(id="abc1234", t="English title", o="タイトル", l=langs), None))
+        self.assertIn("タイトル", render_row(dict(id="abc1234", o="タイトル", l=["ja"]), None))
 
     def test_evidence_backed_display_aliases_and_literal_quotes(self):
         rows = [self.row(), dict(title="Same paper", authors="A. Example", year="1964", source_ids="crossref:xyz", doi="10.1234/def")]

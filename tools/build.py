@@ -8,7 +8,6 @@ from html import escape
 from pathlib import Path
 import shutil
 import tempfile
-from collections import Counter
 from urllib.parse import quote, urlsplit
 from common import abstracts as abstract_records, dataset_paths, write_dataset, replace_dataset, HARD_BYTES, publications, publication_paths, write_publications, replace_publications, ROOT, compact, records, valid_url, duplicate_aliases, display_publications, alias_metadata
 from validate import validate
@@ -157,17 +156,10 @@ def details_entries(rows, abstracts, aliases):
 def render_row(row, block):
     rid = row["id"]
     year = str(row.get("y", ""))
-    langs = row.get("l", [])
     title = clean_title(row.get("t", ""))
     original = clean_title(row.get("o", ""))
     authors = "; ".join(row.get("a", []))
     attributes = attr("id", rid)
-    # Omit the English-only language marker. Unknown language always
-    # has a bare data-l, regardless of which title is displayed.
-    default_langs = ["en"]
-    actual_langs = langs or ["unknown"]
-    if actual_langs != default_langs:
-        attributes += " data-l" if actual_langs == ["unknown"] else attr("data-l", " ".join(actual_langs))
     if block is not None:
         attributes += attr("data-d", block)
     # Text-cell quotes and apostrophes are safe UTF-8 literals.
@@ -180,11 +172,7 @@ def render_row(row, block):
             f'<td></tr>\n')
 
 
-def options(values):
-    return "".join(f'<option{attr("value",value)}>{escape(value)} ({count:,})</option>' for value,count in sorted(values.items()))
-
-
-def page_parts(template, count, languages, canonical, all_count, recent):
+def page_parts(template, count, canonical, all_count, recent):
     page_title = "Recent publications" if recent else "All publications"
     navigation = ('<a class="nav-link" href="all.html">All publications</a>' if recent
                   else '<a class="nav-link" href="./">Recent publications</a>')
@@ -194,7 +182,6 @@ def page_parts(template, count, languages, canonical, all_count, recent):
              f"The complete collection of {all_count:,} records, including undated entries. Search the entire table here.")
     replacements = {
         "{{COUNT}}":f"{count:,}", "{{TOTAL}}":str(count), "{{BASE_URL}}":escape(canonical,quote=True),
-        "{{LANGUAGES}}":options(languages),
         "{{PAGE_TITLE}}":page_title, "{{NAVIGATION}}":navigation, "{{SCOPE}}":scope,
     }
     for key,value in replacements.items():
@@ -226,12 +213,9 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
         detail_ids = sorted(set(mapping.values()))
         detail_indices = {block: i for i, block in enumerate(detail_ids)}
         mapping = {rid: detail_indices[block] for rid, block in mapping.items()}
-        languages = Counter()
-        for row in display_publications(pub_path, aliases, extras):
-            languages.update(row.get("l", ["unknown"]))
         template = (ROOT / "web/index.template.html").read_text(encoding="utf-8")
         template = template.replace("{{DETAIL_BLOCKS}}", " ".join(detail_ids))
-        before, after = page_parts(template,count,languages,base_url+"all.html",count,False)
+        before, after = page_parts(template,count,base_url+"all.html",count,False)
         with (site / "all.html").open("w", encoding="utf-8", newline="\n") as file:
             file.write(before)
             # All records remain visible HTML on one page, without a JS index.
@@ -244,11 +228,10 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
         # stay accessible in all.html, not the recent-by-year selection.
         recent_candidates = heapq.nsmallest(home_budget//40+1, (row for row in display_publications(pub_path, aliases, extras) if row.get("y")), key=recent_key)
         recent_rows = []
-        recent_languages = Counter()
         row_bytes = 0
-        # Reserve a conservative upper bound for header/footer including every
-        # available language option, even if not on the home page.
-        b,a = page_parts(template,count,languages,base_url,count,True)
+        # Reserve a conservative upper bound for header/footer including the
+        # complete publication count.
+        b,a = page_parts(template,count,base_url,count,True)
         overhead = len(b.encode("utf-8")) + len(a.encode("utf-8"))
         for row in recent_candidates:
             rendered = render_row(row, mapping.get(row["id"]))
@@ -257,9 +240,8 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
                 break
             recent_rows.append(rendered)
             row_bytes += size
-            recent_languages.update(row.get("l", ["unknown"]))
         recent_count = len(recent_rows)
-        before, after = page_parts(template,recent_count,recent_languages,base_url,count,True)
+        before, after = page_parts(template,recent_count,base_url,count,True)
         with (site / "index.html").open("w",encoding="utf-8",newline="\n") as file:
             file.write(before)
             file.writelines(recent_rows)
