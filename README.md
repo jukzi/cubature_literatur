@@ -34,7 +34,9 @@ The similarly numbered `data/abstracts-000001.jsonl`, … files use `id`, `t` (a
 
 See `schema.json` and `tools/validate.py` for record and cross-record constraints. The Git repository keeps only source data and software; `dist/` is generated and ignored. Neither full-paper PDF files nor raw provider results are published.
 
-`data/display_reviews.jsonl` records manual scope decisions by stable ID. `exclude` hides an off-topic record from both tables. `group` displays related records under a visible `primary` with separate DOI links and original anchors. These records retain distinct identities in the source data. Each decision requires a reason.
+The numbered `data/display_reviews-*.jsonl` files record scope and grouping decisions by stable ID. `exclude` hides an off-topic record from both tables. `group` displays related records under a visible `primary` with separate DOI links and original anchors. These records retain distinct identities in the source data. Each decision requires a reason.
+
+The one-time AI-assisted review of snapshot `6c916d9` screened 121,882 source records. It combined multilingual title patterns with a local character n-gram classifier trained on candidate topics and mathematical examples. The classifier served as a consistency check on those candidates. Topic reasons are screening judgments, not independent human verification. Atlas records were protected. Related-work groups required matching normalized titles, author names and year plus supporting repository or journal metadata. Journal abbreviations were reconciled for AMS and JSTOR. The snapshot decisions are reversible by removing the corresponding review lines. No classifier runs on new imports or in the browser.
 
 Verified duplicate publications are listed in `data/duplicate_aliases.jsonl` with a canonical ID and source evidence. The website merges only these explicit aliases, combining source links and preserving old fragment anchors. Raw records, distinct editions, licensed abstracts and provenance remain intact. Viewer counts refer to the displayed publications; source validation counts the underlying records.
 

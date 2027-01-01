@@ -217,7 +217,12 @@ class BibliographyTests(unittest.TestCase):
         self.assertIn("10.1234/abc", details)
         self.assertIn("10.1234/def", details)
         self.assertNotIn("10.1234/ghi", details)
-        ledger.write_text(compact(dict(group, primary=ids["Software"]))+"\n")
+        ledger.rename(self.data / "display_reviews-000001.jsonl")
+        ledger = self.data / "display_reviews-000002.jsonl"
+        ledger.write_text(compact(group)+"\n")
+        with self.assertRaisesRegex(ValueError, "duplicate display review"):
+            validate(self.data)
+        ledger.write_text(compact(dict(group, id=primary, primary=ids["Software"]))+"\n")
         with self.assertRaisesRegex(ValueError, "visible primaries"):
             validate(self.data)
 

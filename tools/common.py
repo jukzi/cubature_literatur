@@ -200,10 +200,9 @@ def duplicate_aliases(path):
 
 def display_reviews(path):
     """Apply reviewed scope and related-work decisions only to the viewer."""
-    ledger = Path(path) / "display_reviews.jsonl"
     excluded = set()
     grouped = {}
-    if ledger.exists():
+    for ledger in dataset_paths(path, "display_reviews"):
         require(ledger.stat().st_size <= HARD_BYTES, "display reviews exceed shard limit")
         for entry in records(ledger):
             rid = entry["id"]
