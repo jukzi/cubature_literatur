@@ -3,22 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{PAGE_TITLE}} · Quadrature and cubature bibliography</title>
+  <title>{{PAGE_TITLE}}</title>
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="Search publications about quadrature, cubature and numerical integration, across all years and languages.">
+  <meta name="description" content="{{DESCRIPTION}}">
   <link rel="canonical" href="{{BASE_URL}}">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
   <link rel="preload" href="search.js?v=4" as="script">
 </head>
-<body>
+<body itemscope itemtype="https://schema.org/CollectionPage">
 <main>
   <header>
-    <h1>Quadrature and cubature bibliography</h1>
+    <h1 itemprop="name">Quadrature and cubature bibliography</h1>
     <nav aria-label="Repository"><a href="https://github.com/jukzi/cubature_literatur">GitHub</a></nav>
-    <h2>{{PAGE_TITLE}}</h2>
-    <p>{{SCOPE}}</p>
-    <p>A growing, multilingual bibliography of numerical integration and related research. Search by title, author and year. Original titles (when English is available), sources, journals and licensed abstracts are loaded together only when Details is opened.</p>
-    <p class="note">This collection includes automatically discovered candidates. Their relevance and metadata have not all been reviewed individually. English titles may be AI translations; translation provenance is retained in the source data.</p>
   </header>
   <form id="filters" class="filters" hidden role="search">
     <label class="text-search">Search <input id="q" type="search" placeholder="Title, author, year…" autocomplete="off"></label>
@@ -26,9 +22,16 @@
     <label>To year <input id="to" type="number" min="1" max="9999" placeholder="Any"></label>
     <button id="clear" type="reset">Clear</button>
   </form>
-  <p id="publication-status"><span id="count" data-total="{{TOTAL}}"{{RECENT}} role="status" aria-live="polite">{{COUNT}}</span><span class="count-navigation">{{NAVIGATION}}</span></p>
-  <p class="note">Click a sortable column heading to sort. Details are not part of the initial search or sort.</p>
-  <noscript><p>All publications are shown below. Enable JavaScript for sorting, filters and on-demand sources and abstracts.</p></noscript>
+  <div class="status">
+    <p id="publication-status"><span id="count" data-total="{{TOTAL}}"{{RECENT}} role="status" aria-live="polite">{{COUNT}}</span><span class="count-navigation">{{NAVIGATION}}</span></p>
+    <details>
+      <summary>About &amp; search tips</summary>
+      <p itemprop="description">This multilingual bibliography covers numerical integration and related research. {{SCOPE}}</p>
+      <p>Search titles, authors and years. Select a column heading to sort. Open Details to load sources, journals, original titles and licensed abstracts on demand. These fields are excluded from search and sorting.</p>
+      <p>Some automatically discovered entries have not been reviewed. English titles may be AI translations. The source data records their provenance.</p>
+    </details>
+  </div>
+  <noscript><p>Enable JavaScript for filters, sorting and details.</p></noscript>
   <div class="table-scroll">
     <table id="publications" data-details="{{DETAIL_BLOCKS}}">
       <thead><tr><th scope="col">Title</th><th scope="col">Year</th><th scope="col">Authors</th><th scope="col">Details</th></tr></thead>

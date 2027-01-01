@@ -60,6 +60,8 @@ class BibliographyTests(unittest.TestCase):
         home=(out/"index.html").read_text();hp=TableParser();hp.feed(home)
         self.assertEqual(len(hp.rows),2);self.assertEqual(hp.rows[0]["id"],next(r["id"] for r in publications(self.data) if r["y"] == 1980))
         for page in (home,index):
+            self.assertLess(page.index('id="q"'), page.index("<details>"))
+            self.assertIn("AI translations", page.split("<details>")[1].split("</details>")[0])
             self.assertNotIn("data-l", page)
             self.assertNotIn('id="lang"', page)
             self.assertIn('<a href="https://github.com/jukzi/cubature_literatur">GitHub</a></nav>', page)
@@ -74,6 +76,14 @@ class BibliographyTests(unittest.TestCase):
         self.assertFalse(any(a.get("href", "").startswith("all.html#") for a in hp.anchors))
         self.assertIn("<td>1964<td>", index)
         self.assertIn("<td>1980<td>", home)
+        for page, suffix, title, description in (
+            (home, "", "Recent research", "Browse recent research"),
+            (index, "all.html", "All years", "Search all 2 publications"),
+        ):
+            self.assertIn(f'<link rel="canonical" href="https://example.org/path/{suffix}">', page)
+            self.assertIn(f'<title>Quadrature and cubature bibliography – {title}</title>', page)
+            self.assertIn(f'<meta name="description" content="{description}', page)
+            self.assertIn('itemtype="https://schema.org/CollectionPage"', page)
         self.assertIn('https://example.org/path/all.html',(out/"sitemap.xml").read_text())
         self.assertNotIn("A private-looking",index);self.assertIn("数値積分法",index)
         self.assertFalse(any(a.get("href")=="https://example.org/p?x=1&z=2" for a in parser.anchors))
