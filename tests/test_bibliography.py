@@ -95,6 +95,16 @@ class BibliographyTests(unittest.TestCase):
         lic=self.root/"licenses.jsonl";lic.write_text(compact(dict(doi=row["doi"],abstract_source=row["abstract_source"],abstract_sha256=hashlib.sha256(row["abstract"].encode()).hexdigest(),license_url="https://creativecommons.org/licenses/by/4.0/",evidence_url="https://api.crossref.org/works/10.1234/abc",verified=True))+"\n")
         self.import_rows([row],license_map=lic,translation_map=translation);entry=next(publications(self.data));self.assertEqual(entry["t"],"Cubature formulas");self.assertEqual(entry["tr"],"AI translation");self.assertEqual(entry["o"],row["title"])
         self.assertEqual(validate(self.data),(1,1))
+        out = self.root / "dist"
+        build(self.data, out, "https://example.org/path/")
+        for name in ("all.html", "index.html"):
+            html = (out / name).read_text()
+            self.assertIn("<td>Cubature formulas<td>", html)
+            self.assertIn("<td>Формулы кубатуры</tr>", html)
+            self.assertNotIn("<small>AI translation</small>", html)
+            self.assertNotIn("data-tr=", html)
+        self.assertEqual(next(publications(self.data))["tr"], "AI translation")
+
     def test_shard_format_and_legacy(self):
         self.data.mkdir()
         upper=dict(id="A123456",o="Upper")
