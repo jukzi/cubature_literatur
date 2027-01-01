@@ -12,6 +12,7 @@ import string
 import tempfile
 from pathlib import Path
 import shutil
+from atlas_audit_data import copy_audit
 from common import abstracts as abstract_records, dataset_paths, write_dataset, replace_dataset, HARD_BYTES, publications, publication_paths, write_publications, replace_publications, ROOT, DOI, CC, compact, records, validate_pub, validate_abstract, valid_url, identities, fallback_keys, unique_list, norm
 from validate import validate
 from normalize_titles import clean_title, normalize_record
@@ -248,8 +249,9 @@ def import_csv(path, data, audit=None, license_map=None, translation_map=None):
                             if k.startswith("atlas_"):
                                 row.setdefault(k,v)
                     file.write(compact(row)+"\n")
-        if (data / "atlas_audit.jsonl").exists():
-            shutil.copyfile(data / "atlas_audit.jsonl", tmp / "atlas_audit.jsonl")
+        copy_audit(tmp, data)
+        for source in dataset_paths(data, "display_reviews"):
+            (tmp / source.name).hardlink_to(source)
         if (data / "duplicate_aliases.jsonl").exists():
             shutil.copyfile(data / "duplicate_aliases.jsonl", tmp / "duplicate_aliases.jsonl")
         validate(tmp)
