@@ -26,10 +26,12 @@ def write_csv(path, rows):
 
 class TableParser(HTMLParser):
     def __init__(self):
-        super().__init__();self.rows=[];self.headers=[];self.cells=0;self.anchors=[];self.buttons=0;self.scripts=[];self.source_ids=[]
+        super().__init__();self.rows=[];self.headers=[];self.cells=0;self.anchors=[];self.buttons=0;self.scripts=[];self.source_ids=[];self.abstract_ids=[]
     def handle_starttag(self,tag,attrs):
         a=dict(attrs)
-        if tag=="table":self.source_ids=a.get("data-sources","").split()
+        if tag=="table":
+            self.source_ids=a.get("data-sources","").split()
+            self.abstract_ids=a.get("data-abstracts","").split()
         if tag=="tr" and "id" in a:self.rows.append(a)
         if tag=="th":self.headers.append(a)
         if tag=="td":self.cells+=1
@@ -64,6 +66,12 @@ class BibliographyTests(unittest.TestCase):
         self.assertTrue(any(a.get("href", "").startswith("all.html#") for a in hp.anchors))
         self.assertIn('https://example.org/path/all.html',(out/"sitemap.xml").read_text())
         self.assertEqual(sum("data-b" in r for r in parser.rows),1)
+        for page in (parser,hp):
+            row = next(r for r in page.rows if "data-b" in r)
+            self.assertEqual(row["data-b"], "0")
+            self.assertEqual(len(page.abstract_ids), 1)
+            block = out / "abstracts" / (page.abstract_ids[int(row["data-b"])] + ".json")
+            self.assertIn(row["id"], json.loads(block.read_text()))
         self.assertNotIn("A private-looking",index);self.assertIn("数値積分法",index)
         self.assertFalse(any(a.get("href")=="https://example.org/p?x=1&z=2" for a in parser.anchors))
         self.assertNotIn("DOI (Crossref)",index);self.assertNotIn("10.1234/abc",index);self.assertNotIn("data-k=",index)

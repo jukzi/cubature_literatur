@@ -144,7 +144,7 @@ def render_row(row, block, permalink_base="", source_block=None):
     attributes = attr("id", rid)
     if langs:
         attributes += attr("data-l", " ".join(langs))
-    if block:
+    if block is not None:
         attributes += attr("data-b", block)
     if source_block is not None:
         attributes += attr("data-s", source_block)
@@ -196,6 +196,9 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
         site = Path(temp) / "site"
         site.mkdir()
         mapping = abstract_blocks(abstract_records(data), site / "abstracts")
+        abstract_ids = sorted(set(mapping.values()))
+        abstract_indices = {block: i for i, block in enumerate(abstract_ids)}
+        mapping = {rid: abstract_indices[block] for rid, block in mapping.items()}
         source_mapping = block_files(source_entries(publications(pub_path)), site / "sources")
         source_ids = sorted(set(source_mapping.values()))
         source_indices = {block: i for i, block in enumerate(source_ids)}
@@ -205,6 +208,7 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
             languages.update(row.get("l", ["unknown"]))
         template = (ROOT / "web/index.template.html").read_text(encoding="utf-8")
         template = template.replace("{{SOURCE_BLOCKS}}", " ".join(source_ids))
+        template = template.replace("{{ABSTRACT_BLOCKS}}", " ".join(abstract_ids))
         before, after = page_parts(template,count,languages,base_url+"all.html",count,False)
         with (site / "all.html").open("w", encoding="utf-8", newline="\n") as file:
             file.write(before)
