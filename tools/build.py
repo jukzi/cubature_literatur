@@ -142,8 +142,14 @@ def render_row(row, block, source_block=None):
     original = clean_title(row.get("o", ""))
     authors = "; ".join(row.get("a", []))
     attributes = attr("id", rid)
-    if langs:
-        attributes += attr("data-l", " ".join(langs))
+    # English title plus an omitted attribute defaults to en. Unknown
+    # source language must not be reclassified: a bare data-l overrides
+    # that default when an English title exists. If there is no English
+    # title, the omitted attribute already denotes unknown.
+    default_langs = ["en"] if title else ["unknown"]
+    actual_langs = langs or ["unknown"]
+    if actual_langs != default_langs:
+        attributes += " data-l" if actual_langs == ["unknown"] else attr("data-l", " ".join(actual_langs))
     if block is not None:
         attributes += attr("data-b", block)
     if source_block is not None:
