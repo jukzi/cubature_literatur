@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 ID = re.compile(r"[A-Za-z0-9]{1,32}\Z")
+TEX_DOCUMENT = re.compile(r"\\documentclass(?:\[|\s*\{)|\\usepackage\{amsmath\}.*\\begin\{document", re.S)
 DOI = re.compile(r"10\.\d{4,9}/[^\s]+\Z", re.I)
 PUB_KEYS = {"id", "t", "o", "a", "y", "l", "tr", "j", "doi", "u", "k", "kw", "msc", "s", "alt", "ca"}
 # Match the visible table: identity, English title, year, authors, source,
@@ -92,6 +93,8 @@ def validate_pub(row):
             require(type(value) is int and 1 <= value <= 9999, f"{rid}: invalid year")
         else:
             require(nonempty(value), f"{rid}: empty/invalid {key}")
+    for title in [row.get("t", ""), row.get("o", ""), *row.get("alt", [])]:
+        require(not TEX_DOCUMENT.search(title), f"{rid}: full LaTeX document template in title; retrieve clean publisher metadata")
     for value in row.get("doi", []):
         require(bool(DOI.fullmatch(value)), f"{rid}: invalid DOI {value!r}")
     for value in row.get("u", []):
@@ -175,6 +178,53 @@ def publications(path):
 
 def abstracts(path):
     return dataset_records(path, "abstracts")
+
+
+def duplicate_aliases(path):
+    """Explicit, evidence-backed aliases only; no heuristic row suppression."""
+    alias_file = Path(path) / "duplicate_aliases.jsonl"
+    if not alias_file.exists():
+        return {}
+    require(alias_file.stat().st_size <= HARD_BYTES, "duplicate alias audit exceeds shard limit")
+    aliases = {}
+    for entry in records(alias_file):
+        require(set(entry) == {"alias", "canonical", "reason", "evidence"}, "invalid duplicate alias audit fields")
+        alias, canonical = entry["alias"], entry["canonical"]
+        require(isinstance(alias, str) and ID.fullmatch(alias) and isinstance(canonical, str) and ID.fullmatch(canonical)
+                and alias != canonical and alias not in aliases, "invalid or repeated duplicate alias")
+        require(nonempty(entry["reason"]) and nonempty(entry["evidence"]), "missing duplicate evidence")
+        aliases[alias] = canonical
+    require(not (set(aliases) & set(aliases.values())), "duplicate aliases must point directly to canonical IDs")
+    return aliases
+
+
+def alias_metadata(path, aliases):
+    """Collect just the small number of verified alias source records."""
+    extras = {}
+    if aliases:
+        for row in publications(path):
+            if row["id"] in aliases:
+                extras.setdefault(aliases[row["id"]], []).append(row)
+    return extras
+
+
+def display_publications(path, aliases, extras):
+    """Consolidate only vetted aliases in the display, retaining raw data."""
+    for row in publications(path):
+        if row["id"] in aliases:
+            continue
+        if row["id"] in extras:
+            others = extras[row["id"]]
+            row = dict(row)
+            for key in ("doi", "u", "s", "l"):
+                values = unique_list([v for item in [row, *others] for v in item.get(key, [])])
+                if values:
+                    row[key] = values
+            venues = unique_list([item.get("j") for item in [row, *others]])
+            if venues:
+                row["j"] = " · ".join(venues)
+            row["aliases"] = [item["id"] for item in others]
+        yield row
 
 
 def write_dataset(path, rows, stem, existing=None):

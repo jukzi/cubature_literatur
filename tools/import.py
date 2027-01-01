@@ -250,6 +250,8 @@ def import_csv(path, data, audit=None, license_map=None, translation_map=None):
                     file.write(compact(row)+"\n")
         if (data / "atlas_audit.jsonl").exists():
             shutil.copyfile(data / "atlas_audit.jsonl", tmp / "atlas_audit.jsonl")
+        if (data / "duplicate_aliases.jsonl").exists():
+            shutil.copyfile(data / "duplicate_aliases.jsonl", tmp / "duplicate_aliases.jsonl")
         validate(tmp)
         replace_publications(tmp, data)
         replace_dataset(tmp,data,"abstracts")

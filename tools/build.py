@@ -10,7 +10,7 @@ import shutil
 import tempfile
 from collections import Counter
 from urllib.parse import quote, urlsplit
-from common import abstracts as abstract_records, dataset_paths, write_dataset, replace_dataset, HARD_BYTES, publications, publication_paths, write_publications, replace_publications, ROOT, compact, records, valid_url
+from common import abstracts as abstract_records, dataset_paths, write_dataset, replace_dataset, HARD_BYTES, publications, publication_paths, write_publications, replace_publications, ROOT, compact, records, valid_url, duplicate_aliases, display_publications, alias_metadata
 from validate import validate
 from normalize_titles import clean_title
 
@@ -154,12 +154,14 @@ def render_row(row, block, source_block=None):
         attributes += attr("data-b", block)
     if source_block is not None:
         attributes += attr("data-s", source_block)
-    english = escape(title)
+    # Text-cell quotes and apostrophes are safe UTF-8 literals.
+    english = escape(title, quote=False)
+    english += "".join(f'<span{attr("id", alias)}></span>' for alias in row.get("aliases", []))
     # The HTML standard permits omission of td end tags when followed by a td
     # or the end of the row. This saves five repeated tags per publication.
     # Year text is the single source of truth for the year filter.
-    return (f'<tr{attributes}><td>{english}<td>{year or "—"}<td>{escape(authors)}'
-            f'<td><td>{escape(original)}</tr>\n')
+    return (f'<tr{attributes}><td>{english}<td>{year or "—"}<td>{escape(authors, quote=False)}'
+            f'<td><td>{escape(original, quote=False)}</tr>\n')
 
 
 def options(values):
@@ -189,7 +191,10 @@ def recent_key(row):
 
 
 def build(data, out, base_url, home_budget=HOME_BYTES):
-    count, abstract_count = validate(data)
+    raw_count, abstract_count = validate(data)
+    aliases = duplicate_aliases(data)
+    count = raw_count - len(aliases)
+    extras = alias_metadata(data, aliases)
     if not valid_url(base_url):
         raise ValueError("base-url must be a public HTTP(S) URL")
     base_url = base_url.rstrip("/") + "/"
@@ -205,12 +210,12 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
         abstract_ids = sorted(set(mapping.values()))
         abstract_indices = {block: i for i, block in enumerate(abstract_ids)}
         mapping = {rid: abstract_indices[block] for rid, block in mapping.items()}
-        source_mapping = block_files(source_entries(publications(pub_path)), site / "sources")
+        source_mapping = block_files(source_entries(display_publications(pub_path, aliases, extras)), site / "sources")
         source_ids = sorted(set(source_mapping.values()))
         source_indices = {block: i for i, block in enumerate(source_ids)}
         source_mapping = {rid: source_indices[block] for rid, block in source_mapping.items()}
         languages = Counter()
-        for row in publications(pub_path):
+        for row in display_publications(pub_path, aliases, extras):
             languages.update(row.get("l", ["unknown"]))
         template = (ROOT / "web/index.template.html").read_text(encoding="utf-8")
         template = template.replace("{{SOURCE_BLOCKS}}", " ".join(source_ids))
@@ -219,14 +224,14 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
         with (site / "all.html").open("w", encoding="utf-8", newline="\n") as file:
             file.write(before)
             # All records remain visible HTML on one page, without a JS index.
-            for row in publications(pub_path):
+            for row in display_publications(pub_path, aliases, extras):
                 file.write(render_row(row, mapping.get(row["id"]), source_block=source_mapping.get(row["id"])))
             file.write(after)
         # Bounded top-k selection, stable title/id ordering within each year.
         # Every row requires more than 40 bytes of markup, so no successful
         # 1.8 MB index could contain more than this many rows. Undated entries
         # stay accessible in all.html, not the recent-by-year selection.
-        recent_candidates = heapq.nsmallest(home_budget//40+1, (row for row in publications(pub_path) if row.get("y")), key=recent_key)
+        recent_candidates = heapq.nsmallest(home_budget//40+1, (row for row in display_publications(pub_path, aliases, extras) if row.get("y")), key=recent_key)
         recent_rows = []
         recent_languages = Counter()
         row_bytes = 0
