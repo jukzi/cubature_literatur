@@ -186,6 +186,14 @@ class BibliographyTests(unittest.TestCase):
         self.assertNotIn("Journal title",render_row(no_link,None))
         fallback=next(source_entries([{"id":"abc1234","o":"Title","s":["semantic_scholar:abc"]}]))
         self.assertEqual(fallback["u"][0][0],"https://www.semanticscholar.org/paper/abc")
+    def test_compact_language_attributes_preserve_unknown(self):
+        row = dict(id="abc1234", t="English title", l=["en"])
+        self.assertNotIn("data-l", render_row(row, None))
+        self.assertIn(" data-l>", render_row(dict(id="abc1234", t="English title"), None).split("<td>")[0])
+        self.assertNotIn("data-l", render_row(dict(id="abc1234", o="タイトル"), None))
+        self.assertIn("data-l=ja", render_row(dict(id="abc1234", t="English title", l=["ja"]), None))
+        self.assertIn('data-l="en ja"', render_row(dict(id="abc1234", t="English title", l=["en","ja"]), None))
+
     def test_insecure_links_rejected(self):
         for url in ("javascript:alert(1)","https://user:pass@example.org/","https://example.org/\nabc"):
             with self.assertRaises(ValueError):validate_pub(dict(id="abc1234",o="Title",u=[url]))

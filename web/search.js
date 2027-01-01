@@ -89,7 +89,15 @@
   function matches(row, tokens, lo, hi, lang) {
     const year = Number(row.cells[1].textContent);
     if ((lo && (!year || year < lo)) || (hi && (!year || year > hi))) return false;
-    if (lang && !(row.dataset.l || "unknown").split(" ").includes(lang)) return false;
+    if (lang) {
+      // New pages omit the default en marker. A bare data-l denotes an
+      // unknown source language even when a translated English title exists.
+      // Old cached pages retain their original missing-is-unknown behavior.
+      const langs = row.dataset.l === undefined
+        ? (table.dataset.langDefault === "en" && row.cells[0].textContent.trim() ? "en" : "unknown")
+        : (row.dataset.l || "unknown");
+      if (!langs.split(" ").includes(lang)) return false;
+    }
     if (tokens.length) {
       // Source and abstract content is excluded even after expansion, so
       // search results remain independent of which records were opened.
