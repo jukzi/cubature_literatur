@@ -46,3 +46,17 @@ th[aria-sort="descending"] .sort-heading::after { content: " ↓"; color: var(--
 .sort-heading:disabled { cursor: default; opacity: .8; }
 
 .source-body { margin-top: .25rem; }
+@media(max-width:840px) {
+  .filters label { min-width:0; flex:1; font-size:1rem }
+  .filters .text-search { flex-basis:100% }
+  .filters input[type=number] { width:100% }
+  button,input { min-height:44px }
+  table { min-width:0; display:block }
+  thead,tbody { display:block }
+  tr { display:grid; grid-template-columns:1fr auto auto; border-bottom:1px solid var(--border) }
+  th:nth-child(n),td { width:auto; border:0 }
+  th:last-child { display:none }
+  td:first-child { grid-column:1/-1; font-weight:600 }
+  td:nth-child(3) { grid-area:2/1 }
+  .details-detail td { font-weight:400 }
+}

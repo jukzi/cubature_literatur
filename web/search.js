@@ -13,6 +13,20 @@
   let visibleCount = 0, filtering = false;
   const initial = new URLSearchParams(location.search);
   for (const field of fields) if (initial.has(field.id)) field.value = initial.get(field.id);
+  // Update before the debounce so even an immediate navigation keeps the filters.
+  const link = document.querySelector(".count-navigation a");
+  const target = new URL(link.href, location.href);
+  function setFilters(url) {
+    for (const field of fields) {
+      if (field.value) url.searchParams.set(field.id, field.value);
+      else url.searchParams.delete(field.id);
+    }
+  }
+  function syncLink() {
+    setFilters(target);
+    link.href = target.href;
+  }
+  syncLink();
   form.hidden = false;
   // The parser runs this short script before the first publication row.
   // Therefore the search form is usable while the remaining HTML streams in.
@@ -127,10 +141,7 @@
     if (updateURL) {
       const url = new URL(location.href);
       url.searchParams.delete("lang");
-      for (const field of fields) {
-        if (field.value) url.searchParams.set(field.id, field.value);
-        else url.searchParams.delete(field.id);
-      }
+      setFilters(url);
       history.replaceState(null, "", url);
     }
     let index = 0, visible = 0;
@@ -156,6 +167,7 @@
     requestAnimationFrame(step);
   }
   function schedule() {
+    syncLink();
     ++generation;
     filtering = true;
     tbody.hidden = true;

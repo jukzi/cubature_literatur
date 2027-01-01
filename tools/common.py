@@ -198,6 +198,27 @@ def duplicate_aliases(path):
     return aliases
 
 
+def display_reviews(path):
+    """Apply reviewed scope and related-work decisions only to the viewer."""
+    ledger = Path(path) / "display_reviews.jsonl"
+    excluded = set()
+    grouped = {}
+    if ledger.exists():
+        require(ledger.stat().st_size <= HARD_BYTES, "display reviews exceed shard limit")
+        for entry in records(ledger):
+            rid = entry["id"]
+            require(rid not in excluded and rid not in grouped, "duplicate display review")
+            require(nonempty(entry.get("reason")), "missing display review reason")
+            if entry.get("action") == "exclude":
+                require("primary" not in entry, "exclusion cannot have a primary")
+                excluded.add(rid)
+            else:
+                require(entry.get("action") == "group" and nonempty(entry.get("primary")), "invalid display group")
+                grouped[rid] = entry["primary"]
+    require(not (set(grouped.values()) & (excluded | set(grouped))), "display groups require visible primaries")
+    return excluded, grouped
+
+
 def alias_metadata(path, aliases):
     """Collect just the small number of verified alias source records."""
     extras = {}
