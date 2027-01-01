@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Validate the JSONL corpus, including cross-record identity integrity."""
 import argparse
+from atlas_audit_data import read_atlas_audit
 from pathlib import Path
 from common import abstracts as abstract_records, dataset_paths, write_dataset, replace_dataset, HARD_BYTES, publications, publication_paths, write_publications, replace_publications, ROOT, records, validate_pub, validate_abstract, identities, require, CA_STATES, PUB_ORDER, ABS_ORDER, display_reviews, duplicate_aliases
 
@@ -45,15 +46,17 @@ def validate(data):
                 require(type(row[key]) is int and row[key] >= 0, f"search audit: invalid {key}")
         if "atlas_matched" in row:
             require(sum(row.get(k,0) for k in ("atlas_used","atlas_reviewed","atlas_listed")) <= row["atlas_matched"], "search audit: Atlas statuses exceed matched publications")
-    audit = data / "atlas_audit.jsonl"
-    if audit.exists():
-        seen = set()
-        for row in records(audit):
-            rid = row.get("id")
-            require(rid in ids and rid not in seen, f"unknown or duplicate Atlas audit ID {rid!r}")
-            seen.add(rid)
-            require(row.get("ca") in CA_STATES and row["ca"] == atlas_states.get(rid), f"{rid}: Atlas audit status mismatch")
-            require(isinstance(row.get("evidence"), list) and bool(row["evidence"]), f"{rid}: missing Atlas audit evidence")
+    for rid, row in read_atlas_audit(data).items():
+        require(rid in ids, f"unknown Atlas audit ID {rid!r}")
+        require(row.get("ca") == atlas_states.get(rid)
+                and ("ca" not in row or row["ca"] in CA_STATES), f"{rid}: Atlas audit status mismatch")
+        evidence = row.get("evidence")
+        require(isinstance(evidence, list) and bool(evidence)
+                and all(isinstance(item, dict) and bool(item) for item in evidence),
+                f"{rid}: missing Atlas audit evidence")
+        if "ca" not in row:
+            require(any(item.get("review_status") for item in evidence),
+                    f"{rid}: unclassified Atlas audit needs explicit review evidence")
     return len(ids), len(abstracts)
 
 

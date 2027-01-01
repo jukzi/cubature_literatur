@@ -13,6 +13,7 @@ import tempfile
 from urllib.parse import unquote, urlsplit
 from common import abstracts as abstract_records, dataset_paths, write_dataset, replace_dataset, HARD_BYTES, publications, publication_paths, write_publications, replace_publications, ROOT, compact, records, norm, valid_url, CA_STATES
 from validate import validate
+from atlas_audit_data import read_atlas_audit, merge_audit, stage_audit, replace_audit, stage_other_data
 
 RANK = {"listed":1, "reviewed":2, "used":3}
 DOI = re.compile(r"10\.\d{4,9}/[^\s<>]+",re.I)
@@ -206,31 +207,24 @@ def query_counts(audit,queries,rows):
 
 def run(data, repo, ref, queries):
     data=Path(data);rows=list(publications(data))
-    previous={r["id"]:r for r in records(data/"atlas_audit.jsonl")} if (data/"atlas_audit.jsonl").exists() else {}
+    previous=read_atlas_audit(data)
     sha,entries=atlas_entries(repo,ref)
     results,hits=match_atlas(rows,entries,sha)
-    # Preserve prior manual evidence and never downgrade an existing review.
-    for rid,old in previous.items():
-        if rid in results:
-            existing=results[rid]["evidence"]
-            for e in old.get("evidence",[]):
-                if e not in existing and e.get("atlas_commit")!=sha:existing.append(e)
-        else:results[rid]=old
+    results=merge_audit(rows,previous,results)
     audit=load_query_audit(data)
     if queries:audit=query_counts(audit,Path(queries),rows)
     with tempfile.TemporaryDirectory(prefix="atlas-audit-",dir=data) as temp:
         temp=Path(temp)
         write_publications(temp,rows,data)
-        for name,content in (("atlas_audit.jsonl",results.values()),("search_audit.jsonl",audit)):
-            with (temp/name).open("w",encoding="utf-8",newline="\n") as f:
-                for row in content:f.write(compact(row)+"\n")
-        # The abstracts are unchanged. Link only inside this safe temporary staging directory.
-        for source in dataset_paths(data,"abstracts"):
-            (temp/source.name).hardlink_to(source)
+        stage_audit(temp,data,results.values())
+        with (temp/"search_audit.jsonl").open("w",encoding="utf-8",newline="\n") as f:
+            for row in audit:
+                f.write(compact(row)+"\n")
+        stage_other_data(temp,data)
         validate(temp)
         replace_publications(temp,data)
-        for name in ("atlas_audit.jsonl","search_audit.jsonl"):
-            (temp/name).replace(data/name)
+        replace_audit(temp,data)
+        (temp/"search_audit.jsonl").replace(data/"search_audit.jsonl")
     print("Atlas snapshot",sha,"refs/notes",len(entries),"matched entries",len(hits),"publication statuses",Counter(row.get("ca","unreviewed") for row in rows),"rule-source evidence",sum(any(e.get("usage")=="documented_rule_source" for e in r["evidence"]) for r in results.values()))
     print("query audit",len(audit),"counted",sum("atlas_used" in r for r in audit),"unmatched Atlas refs/notes",len(entries)-len(hits))
 

@@ -106,7 +106,7 @@ jobs:
           if [ "$changed" = false ]; then
             echo 'No publication metadata delta; no PR.' >> "$GITHUB_STEP_SUMMARY"
           fi
-          if [ -n "$(git status --porcelain -- 'data/abstracts-*.jsonl' data/atlas_audit.jsonl)" ]; then
+          if [ -n "$(git status --porcelain -- 'data/abstracts-*.jsonl' data/atlas_audit.jsonl 'data/atlas_audit-*.jsonl')" ]; then
             echo 'Unexpected abstract or Atlas audit modification; refusing review PR.' >&2
             exit 1
           fi
