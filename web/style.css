@@ -32,7 +32,9 @@ a { color: var(--link); text-underline-offset: .15em; }
 .details-detail { background: var(--subtle); }
 .details-body { margin: .5rem auto; max-width: 100ch; white-space: pre-wrap; }
 .abstract-meta { display: block; font-size: .8rem; color: var(--muted); margin-top: .5rem; }
-#count { font-variant-numeric: tabular-nums; font-weight: 600; }
+#publication-status { font-variant-numeric: tabular-nums; font-weight: 600; }
+.count-navigation { font-weight: 500; }
+.count-navigation a { font-weight: 650; }
 [hidden] { display: none !important; }
 footer { margin-top: 1.5rem; font-size: .86rem; max-width: 110ch; }
 
