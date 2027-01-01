@@ -140,7 +140,6 @@ def render_row(row, block, permalink_base="", source_block=None):
     langs = row.get("l", [])
     title = clean_title(row.get("t", ""))
     original = clean_title(row.get("o", ""))
-    translation = row.get("tr", "")
     authors = "; ".join(row.get("a", []))
     attributes = attr("id", rid)
     if langs:
@@ -150,8 +149,6 @@ def render_row(row, block, permalink_base="", source_block=None):
     if source_block is not None:
         attributes += attr("data-s", source_block)
     english = escape(title)
-    if translation.lower().startswith("ai translation"):
-        english += '<small>AI translation</small>'
     # The HTML standard permits omission of td end tags when followed by a td
     # or the end of the row. This saves five repeated tags per publication.
     # Year text is the single source of truth for the year filter.
