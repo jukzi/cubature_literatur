@@ -44,12 +44,12 @@ class Row extends Element {
   const tbody=new Element("tbody");tbody.append(first);tbody.append(second);table.tBodies=[tbody];
   table.querySelectorAll = selector => selector.includes("data-b") ? [first] : [first,second];
   const fields={};for(const id of ["q","from","to"])fields[id]=Object.assign(new Element("input"),{id,value:""});
-  fields.count=new Element("p");fields.filters=new Element("form");fields.filters.hidden=true;
+  fields.count=new Element("p");fields.count.dataset.recent="1";fields.filters=new Element("form");fields.filters.hidden=true;
   const document={querySelector:s=>s==="#publications"?table:fields.filters,getElementById:id=>fields[id],createElement:tag=>tag==="tr"?new Row("",{},[]):new Element(tag),createTextNode:text=>new Element("text",text),createDocumentFragment:()=>new Element("fragment")};
   let requests=0;
   let deferFrames=false, frames=[];
   vm.runInNewContext(fs.readFileSync("web/search.js","utf8"),{document,URL,URLSearchParams,location:{href:"https://example.test/",search:""},history:{replaceState(){}},setTimeout:fn=>{fn();return 1},clearTimeout(){},requestAnimationFrame:fn=>deferFrames?frames.push(fn):fn(),fetch:async url=>{assert.equal(url,`details/${block}.json`);requests++;return {ok:true,json:async()=>({xGhz2sF:{u:[["https://doi.org/10.1234/abc","DOI"],["javascript:alert(1)","bad"]],j:"<script>Journal</script>",o:"Original hidden title",b:[{t:"<script>literal text</script>",s:"arXiv",lic:"CC0-1.0"}]},abC1234:{j:"Second journal"}})}}});
-  assert.equal(fields.filters.hidden,false);assert.equal(table.tHead.rows[0].children.length,4);assert.equal(first.cells.length,4);assert.equal(second.cells.length,4);assert.equal(requests,0);assert.equal(fields.count.textContent,"2 publications");
+  assert.equal(fields.filters.hidden,false);assert.equal(table.tHead.rows[0].children.length,4);assert.equal(first.cells.length,4);assert.equal(second.cells.length,4);assert.equal(requests,0);assert.equal(fields.count.textContent,"2 recent");
   deferFrames=true;
   fields.q.value="鈴木";fields.filters.events.input();
   assert.equal(tbody.hidden,true);assert.equal(table.attributes["aria-busy"],"true");

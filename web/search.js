@@ -99,17 +99,18 @@
     const n = rows.length.toLocaleString("en-US");
     const visible = visibleCount.toLocaleString("en-US");
     const total = expected.toLocaleString("en-US");
+    const label = count.dataset.recent === "1" ? "recent" : "publications";
     const criteria = state();
     const filtered = criteria.tokens.length || criteria.lo || criteria.hi;
     const matchesText = filtered ? `${visible} ${visibleCount === 1 ? "match" : "matches"} · ` : "";
     if (loading) {
       count.textContent = matchesText + (expected
-        ? `${n} of ${total} publications loaded…`
-        : `${n} publications loaded…`);
+        ? `${n} of ${total} ${label} loaded…`
+        : `${n} ${label} loaded…`);
     } else if (expected && rows.length !== expected) {
-      count.textContent = matchesText + `${n} of ${total} publications loaded (incomplete). Reload to try again.`;
+      count.textContent = matchesText + `${n} of ${total} ${label} loaded (incomplete). Reload to try again.`;
     } else {
-      count.textContent = filtered ? `${visible} of ${n} publications` : `${n} publications`;
+      count.textContent = filtered ? `${visible} of ${n} ${label}` : `${n} ${label}`;
     }
   }
   const registered = new WeakSet();

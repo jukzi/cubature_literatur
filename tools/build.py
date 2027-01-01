@@ -172,16 +172,22 @@ def render_row(row, block):
             f'<td></tr>\n')
 
 
-def page_parts(template, count, canonical, all_count, recent):
+def page_size_label(size):
+    return f"{size / 1_000_000:.0f} MB" if size >= 1_000_000 else f"{max(1, round(size / 1000))} kB"
+
+
+def page_parts(template, count, canonical, all_count, recent, full_size=0, years=None):
     page_title = "Recent publications" if recent else "All publications"
-    navigation = ('<a class="nav-link" href="all.html">All publications</a>' if recent
-                  else '<a class="nav-link" href="./">Recent publications</a>')
-    scope = (f"Showing {count:,} recent dated records, newest publication year first. "
-             "The selection may include only part of a year; search here is limited to this selection. "
-             "Open All publications to search the complete collection, including undated records." if recent else
-             f"The complete collection of {all_count:,} records, including undated entries. Search the entire table here.")
+    load_label = f"Load all years: {years[0]}-{years[1]}" if years else "Load all"
+    navigation = (f' / {all_count:,} total publications – <a href="all.html" '
+                  f'title="Uncompressed HTML page size">{load_label} ({page_size_label(full_size)})</a>' if recent
+                  else ' – <a href="./">Recent publications</a>')
+    scope = ("Newest publication year first. The recent selection may include only part of a year; search here is limited to this selection."
+             if recent else "Search the complete collection, including undated entries.")
     replacements = {
-        "{{COUNT}}":f"{count:,}", "{{TOTAL}}":str(count), "{{BASE_URL}}":escape(canonical,quote=True),
+        "{{COUNT}}":f"{count:,} recent" if recent else f"{count:,} publications",
+        "{{TOTAL}}":str(count), "{{RECENT}}":' data-recent="1"' if recent else '',
+        "{{BASE_URL}}":escape(canonical,quote=True),
         "{{PAGE_TITLE}}":page_title, "{{NAVIGATION}}":navigation, "{{SCOPE}}":scope,
     }
     for key,value in replacements.items():
@@ -216,12 +222,19 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
         template = (ROOT / "web/index.template.html").read_text(encoding="utf-8")
         template = template.replace("{{DETAIL_BLOCKS}}", " ".join(detail_ids))
         before, after = page_parts(template,count,base_url+"all.html",count,False)
+        first_year, last_year = None, None
         with (site / "all.html").open("w", encoding="utf-8", newline="\n") as file:
             file.write(before)
             # All records remain visible HTML on one page, without a JS index.
             for row in display_publications(pub_path, aliases, extras):
                 file.write(render_row(row, mapping.get(row["id"])))
+                if row.get("y"):
+                    y = row["y"]
+                    first_year = y if first_year is None else min(first_year, y)
+                    last_year = y if last_year is None else max(last_year, y)
             file.write(after)
+        full_size = (site / "all.html").stat().st_size
+        years = (first_year, last_year) if first_year is not None else None
         # Bounded top-k selection, stable title/id ordering within each year.
         # Every row requires more than 40 bytes of markup, so no successful
         # 1.8 MB index could contain more than this many rows. Undated entries
@@ -231,7 +244,7 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
         row_bytes = 0
         # Reserve a conservative upper bound for header/footer including the
         # complete publication count.
-        b,a = page_parts(template,count,base_url,count,True)
+        b,a = page_parts(template,count,base_url,count,True,full_size,years)
         overhead = len(b.encode("utf-8")) + len(a.encode("utf-8"))
         for row in recent_candidates:
             rendered = render_row(row, mapping.get(row["id"]))
@@ -241,7 +254,7 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
             recent_rows.append(rendered)
             row_bytes += size
         recent_count = len(recent_rows)
-        before, after = page_parts(template,recent_count,base_url,count,True)
+        before, after = page_parts(template,recent_count,base_url,count,True,full_size,years)
         with (site / "index.html").open("w",encoding="utf-8",newline="\n") as file:
             file.write(before)
             file.writelines(recent_rows)

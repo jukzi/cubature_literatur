@@ -10,7 +10,7 @@ import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
 from common import compact, records, validate_pub, validate_abstract, publications, dataset_paths, write_publications, SOFT_BYTES, HARD_BYTES
-from build import build, abstract_blocks, render_row, source_entries
+from build import build, abstract_blocks, render_row, source_entries, page_size_label
 from audit_atlas import match_atlas, keys, query_counts
 from validate import validate
 from normalize_titles import clean_title, normalize_record
@@ -63,10 +63,14 @@ class BibliographyTests(unittest.TestCase):
             self.assertNotIn("data-l", page)
             self.assertNotIn('id="lang"', page)
             self.assertIn('<a href="https://github.com/jukzi/cubature_literatur">GitHub</a></nav>', page)
-        self.assertIn('href="all.html"',home);self.assertIn('src="search.js?v=details2"',home);self.assertIn('src="search.js?v=details2"',index)
-        self.assertEqual(hp.scripts,["search.js?v=details2"]);self.assertEqual(parser.scripts,["search.js?v=details2"])
-        self.assertLess(index.index('<script src="search.js?v=details2">'),index.index('<tr id='))
-        self.assertNotIn('defer',index.split('<script src="search.js?v=details2">')[0])
+        self.assertIn('2 recent</span><span class="count-navigation"> / 2 total publications',home)
+        self.assertIn(f'Load all years: 1964-1980 ({page_size_label((out/"all.html").stat().st_size)})',home)
+        self.assertNotIn("Cubature Atlas",home.split("</header>")[0])
+        self.assertIn("Cubature Atlas",home.split("<footer>")[1])
+        self.assertIn('href="all.html"',home);self.assertIn('src="search.js?v=details3"',home);self.assertIn('src="search.js?v=details3"',index)
+        self.assertEqual(hp.scripts,["search.js?v=details3"]);self.assertEqual(parser.scripts,["search.js?v=details3"])
+        self.assertLess(index.index('<script src="search.js?v=details3">'),index.index('<tr id='))
+        self.assertNotIn('defer',index.split('<script src="search.js?v=details3">')[0])
         self.assertFalse(any(a.get("href", "").startswith("all.html#") for a in hp.anchors))
         self.assertIn("<td>1964<td>", index)
         self.assertIn("<td>1980<td>", home)
