@@ -66,7 +66,7 @@ class BibliographyTests(unittest.TestCase):
             self.assertNotIn('id="lang"', page)
             self.assertIn('<a href="https://github.com/jukzi/cubature_literatur">GitHub</a></nav>', page)
         self.assertIn('2 recent</span><span class="count-navigation"> / 2 total publications',home)
-        self.assertIn(f'<a href="all.html">Load all years:</a> 1964-1980 <span title="Uncompressed HTML page size">({page_size_label((out/"all.html").stat().st_size)})</span>',home)
+        self.assertIn(f'<a href="all.html">Load all</a> (Years 1964–1980: <span title="Uncompressed HTML page size">{page_size_label((out/"all.html").stat().st_size)}</span>)',home)
         self.assertNotIn("Cubature Atlas",home.split("</header>")[0])
         self.assertIn("Cubature Atlas",home.split("<footer>")[1])
         self.assertIn('href="all.html"',home);self.assertIn('src="search.js?v=4"',home);self.assertIn('src="search.js?v=4"',index)
