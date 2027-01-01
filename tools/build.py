@@ -188,9 +188,10 @@ def page_parts(template, count, canonical, all_count, recent, full_size=0, years
         f"Search all {all_count:,} publications in the quadrature and cubature bibliography. "
         "Find numerical integration papers by title, author or year."
     )
-    load_label = f"Load all years: {years[0]}-{years[1]}" if years else "Load all"
-    navigation = (f' / {all_count:,} total publications – <a href="all.html" '
-                  f'title="Uncompressed HTML page size">{load_label} ({page_size_label(full_size)})</a>' if recent
+    load_label = "Load all years:" if years else "Load all"
+    year_range = f"{years[0]}-{years[1]} " if years else ""
+    navigation = (f' / {all_count:,} total publications – <a href="all.html">{load_label}</a> '
+                  f'{year_range}<span title="Uncompressed HTML page size">({page_size_label(full_size)})</span>' if recent
                   else ' – <a href="./">Recent publications</a>')
     scope = ("Newest publication year first. The recent selection may include only part of a year; search here is limited to this selection."
              if recent else "Search the complete collection, including undated entries.")
