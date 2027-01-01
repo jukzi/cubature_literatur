@@ -36,10 +36,10 @@ class Row extends Element {
 (async () => {
   const block = "0123456789abcdef0123";
   const sourceBlock = "abcdef0123456789abcd";
-  const first=new Row("xGhz2sF",{l:"en",k:"orthogonal weights 10.1234/abc",b:block,s:"0"},["Gaussian quadrature","1964","Ada Example","",""]);
+  const first=new Row("xGhz2sF",{l:"en",k:"orthogonal weights 10.1234/abc",b:"0",s:"0"},["Gaussian quadrature","1964","Ada Example","",""]);
   const second=new Row("abC1234",{l:"ja",s:"0"},["","1980","鈴木 一郎","","数値積分法"]);
   first.nextElementSibling=second;
-  const table=new Element("table");table.dataset.sources=sourceBlock;table.tHead={rows:[new Element("tr")]};
+  const table=new Element("table");table.dataset.sources=sourceBlock;table.dataset.abstracts=block;table.tHead={rows:[new Element("tr")]};
   for (const label of ["Title (EN)","Year","Authors","Source (link)","Original Title"]) table.tHead.rows[0].append(new Element("th",label));
   const tbody=new Element("tbody");tbody.append(first);tbody.append(second);table.tBodies=[tbody];
   table.querySelectorAll = selector => selector.includes("data-b") ? [first] : [first,second];

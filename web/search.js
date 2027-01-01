@@ -7,6 +7,7 @@
   const count = document.getElementById("count");
   const tbody = table.tBodies[0];
   const sourceIds = (table.dataset.sources || "").split(" ");
+  const abstractIds = (table.dataset.abstracts || "").split(" ");
   const rows = [];
   let loading = document.readyState === "loading" && typeof MutationObserver !== "undefined";
   const expected = Number(count.dataset.total) || 0;
@@ -302,7 +303,11 @@
       link.dataset.loading = "yes";
       link.textContent = "Loading…";
       try {
-        const block = await getBlock("abstracts", link.dataset.block);
+        // Compact numeric indices reference one shared list of content hashes.
+        // Accept older generated pages with a full hash during a cache transition.
+        const index = link.dataset.block;
+        const blockId = /^[0-9a-f]{20}$/.test(index) ? index : abstractIds[Number(index)];
+        const block = await getBlock("abstracts", blockId);
         if (!Object.hasOwn(block, link.dataset.id)) throw Error("Missing abstract");
         const entry = block[link.dataset.id];
         if (typeof entry.t !== "string") throw Error("Invalid abstract");
