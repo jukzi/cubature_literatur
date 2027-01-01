@@ -17,7 +17,7 @@ from validate import validate
 from normalize_titles import clean_title, normalize_record
 
 ALPHABET = string.ascii_letters + string.digits
-LANG = {"english":"en", "german":"de", "french":"fr", "russian":"ru", "japanese":"ja", "chinese":"zh", "spanish":"es", "italian":"it", "portuguese":"pt", "polish":"pl", "czech":"cs", "korean":"ko", "dutch":"nl", "romanian":"ro", "danish":"da", "bulgarian":"bg", "ukrainian":"uk", "catalan":"ca", "latin":"la", "undetermined":"und"}
+LANG = {"english":"en", "german":"de", "french":"fr", "russian":"ru", "japanese":"ja", "chinese":"zh", "spanish":"es", "italian":"it", "portuguese":"pt", "polish":"pl", "czech":"cs", "korean":"ko", "dutch":"nl", "dutch; flemish":"nl", "spanish; castilian":"es", "catalan; valencian":"ca", "romanian":"ro", "danish":"da", "bulgarian":"bg", "ukrainian":"uk", "catalan":"ca", "latin":"la", "undetermined":"und"}
 
 
 def clean(value):

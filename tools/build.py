@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build two static HTML pages and lazily loaded 100 kB source and abstract blocks."""
+"""Build two static HTML pages and lazily loaded 100 kB combined detail blocks."""
 import argparse
 import hashlib
 import heapq
@@ -134,7 +134,27 @@ def source_entries(rows):
             yield entry
 
 
-def render_row(row, block, source_block=None):
+def details_entries(rows, abstracts, aliases):
+    by_id = {}
+    for item in abstracts:
+        rid = item["id"]
+        by_id.setdefault(aliases.get(rid, rid), []).append({k:v for k,v in item.items() if k != "id"})
+    for row in rows:
+        entry = {"id": row["id"]}
+        links = provider_links(row)
+        if links:
+            entry["u"] = links
+        if row.get("j"):
+            entry["j"] = row["j"]
+        if row.get("t") and row.get("o"):
+            entry["o"] = clean_title(row["o"])
+        if row["id"] in by_id:
+            entry["b"] = by_id[row["id"]]
+        if len(entry) > 1:
+            yield entry
+
+
+def render_row(row, block):
     rid = row["id"]
     year = str(row.get("y", ""))
     langs = row.get("l", [])
@@ -142,26 +162,22 @@ def render_row(row, block, source_block=None):
     original = clean_title(row.get("o", ""))
     authors = "; ".join(row.get("a", []))
     attributes = attr("id", rid)
-    # English title plus an omitted attribute defaults to en. Unknown
-    # source language must not be reclassified: a bare data-l overrides
-    # that default when an English title exists. If there is no English
-    # title, the omitted attribute already denotes unknown.
-    default_langs = ["en"] if title else ["unknown"]
+    # Omit the English-only language marker. Unknown language always
+    # has a bare data-l, regardless of which title is displayed.
+    default_langs = ["en"]
     actual_langs = langs or ["unknown"]
     if actual_langs != default_langs:
         attributes += " data-l" if actual_langs == ["unknown"] else attr("data-l", " ".join(actual_langs))
     if block is not None:
-        attributes += attr("data-b", block)
-    if source_block is not None:
-        attributes += attr("data-s", source_block)
+        attributes += attr("data-d", block)
     # Text-cell quotes and apostrophes are safe UTF-8 literals.
-    english = escape(title, quote=False)
+    english = escape(title or original, quote=False)
     english += "".join(f'<span{attr("id", alias)}></span>' for alias in row.get("aliases", []))
     # The HTML standard permits omission of td end tags when followed by a td
     # or the end of the row. This saves five repeated tags per publication.
     # Year text is the single source of truth for the year filter.
     return (f'<tr{attributes}><td>{english}<td>{year or "—"}<td>{escape(authors, quote=False)}'
-            f'<td><td>{escape(original, quote=False)}</tr>\n')
+            f'<td></tr>\n')
 
 
 def options(values):
@@ -206,26 +222,21 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
     with tempfile.TemporaryDirectory(prefix="bibliography-build-", dir=out.parent) as temp:
         site = Path(temp) / "site"
         site.mkdir()
-        mapping = abstract_blocks(abstract_records(data), site / "abstracts")
-        abstract_ids = sorted(set(mapping.values()))
-        abstract_indices = {block: i for i, block in enumerate(abstract_ids)}
-        mapping = {rid: abstract_indices[block] for rid, block in mapping.items()}
-        source_mapping = block_files(source_entries(display_publications(pub_path, aliases, extras)), site / "sources")
-        source_ids = sorted(set(source_mapping.values()))
-        source_indices = {block: i for i, block in enumerate(source_ids)}
-        source_mapping = {rid: source_indices[block] for rid, block in source_mapping.items()}
+        mapping = block_files(details_entries(display_publications(pub_path, aliases, extras), abstract_records(data), aliases), site / "details")
+        detail_ids = sorted(set(mapping.values()))
+        detail_indices = {block: i for i, block in enumerate(detail_ids)}
+        mapping = {rid: detail_indices[block] for rid, block in mapping.items()}
         languages = Counter()
         for row in display_publications(pub_path, aliases, extras):
             languages.update(row.get("l", ["unknown"]))
         template = (ROOT / "web/index.template.html").read_text(encoding="utf-8")
-        template = template.replace("{{SOURCE_BLOCKS}}", " ".join(source_ids))
-        template = template.replace("{{ABSTRACT_BLOCKS}}", " ".join(abstract_ids))
+        template = template.replace("{{DETAIL_BLOCKS}}", " ".join(detail_ids))
         before, after = page_parts(template,count,languages,base_url+"all.html",count,False)
         with (site / "all.html").open("w", encoding="utf-8", newline="\n") as file:
             file.write(before)
             # All records remain visible HTML on one page, without a JS index.
             for row in display_publications(pub_path, aliases, extras):
-                file.write(render_row(row, mapping.get(row["id"]), source_block=source_mapping.get(row["id"])))
+                file.write(render_row(row, mapping.get(row["id"])))
             file.write(after)
         # Bounded top-k selection, stable title/id ordering within each year.
         # Every row requires more than 40 bytes of markup, so no successful
@@ -240,7 +251,7 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
         b,a = page_parts(template,count,languages,base_url,count,True)
         overhead = len(b.encode("utf-8")) + len(a.encode("utf-8"))
         for row in recent_candidates:
-            rendered = render_row(row, mapping.get(row["id"]), source_mapping.get(row["id"]))
+            rendered = render_row(row, mapping.get(row["id"]))
             size = len(rendered.encode("utf-8"))
             if row_bytes + size + overhead > home_budget:
                 break
@@ -274,7 +285,7 @@ def build(data, out, base_url, home_budget=HOME_BYTES):
                 raise
         else:
             site.rename(out)
-    print(f"Built all.html with {count:,} rows ({(out/'all.html').stat().st_size:,} bytes), index.html with {recent_count:,} recent rows ({(out/'index.html').stat().st_size:,} bytes), {abstract_count:,} abstracts, {len(set(mapping.values())):,} abstract blocks, {len(set(source_mapping.values())):,} source blocks, {size:,} bytes in {out}")
+    print(f"Built all.html with {count:,} rows ({(out/'all.html').stat().st_size:,} bytes), index.html with {recent_count:,} recent rows ({(out/'index.html').stat().st_size:,} bytes), {abstract_count:,} abstracts, {len(detail_ids):,} detail blocks, {size:,} bytes in {out}")
     return count, abstract_count
 
 

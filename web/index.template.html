@@ -8,7 +8,7 @@
   <meta name="description" content="Search publications about quadrature, cubature and numerical integration, across all years and languages.">
   <link rel="canonical" href="{{BASE_URL}}">
   <link rel="stylesheet" href="style.css">
-  <link rel="preload" href="search.js" as="script">
+  <link rel="preload" href="search.js?v=details1" as="script">
 </head>
 <body>
 <main>
@@ -17,7 +17,7 @@
     <nav aria-label="Bibliography pages">{{NAVIGATION}} <a href="https://jukzi.github.io/cubature_atlas/">Cubature Atlas</a></nav>
     <h2>{{PAGE_TITLE}}</h2>
     <p>{{SCOPE}}</p>
-    <p>A growing, multilingual bibliography of numerical integration and related research. Search by title, author, year and language. Sources, journals and licensed abstracts are loaded only when opened.</p>
+    <p>A growing, multilingual bibliography of numerical integration and related research. Search by title, author, year and language. Original titles (when English is available), sources, journals and licensed abstracts are loaded together only when Details is opened.</p>
     <p class="note">This collection includes automatically discovered candidates. Their relevance and metadata have not all been reviewed individually. English titles may be AI translations; translation provenance is retained in the source data.</p>
   </header>
   <form id="filters" class="filters" hidden role="search">
@@ -28,12 +28,12 @@
     <button id="clear" type="reset">Clear</button>
   </form>
   <p id="count" data-total="{{TOTAL}}" role="status" aria-live="polite">{{COUNT}} publications</p>
-  <p class="note">Click a sortable column heading to sort. Source details are not part of the initial search or sort.</p>
+  <p class="note">Click a sortable column heading to sort. Details are not part of the initial search or sort.</p>
   <noscript><p>All publications are shown below. Enable JavaScript for sorting, filters and on-demand sources and abstracts.</p></noscript>
   <div class="table-scroll">
-    <table id="publications" data-lang-default=en data-sources="{{SOURCE_BLOCKS}}" data-abstracts="{{ABSTRACT_BLOCKS}}">
-      <thead><tr><th scope="col">Title (EN)</th><th scope="col">Year</th><th scope="col">Authors</th><th scope="col">Source (link)</th><th scope="col">Original Title</th></tr></thead>
-      <tbody><script src="search.js"></script>{{ROWS}}</tbody>
+    <table id="publications" data-lang-default=en data-details="{{DETAIL_BLOCKS}}">
+      <thead><tr><th scope="col">Title</th><th scope="col">Year</th><th scope="col">Authors</th><th scope="col">Details</th></tr></thead>
+      <tbody><script src="search.js?v=details1"></script>{{ROWS}}</tbody>
     </table>
   </div>
   <footer>
