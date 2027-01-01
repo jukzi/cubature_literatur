@@ -179,7 +179,15 @@ def page_size_label(size):
 
 
 def page_parts(template, count, canonical, all_count, recent, full_size=0, years=None):
-    page_title = "Recent publications" if recent else "All publications"
+    page_title = "Quadrature and cubature bibliography"
+    page_title += " – Recent research" if recent else " – All years"
+    description = (
+        "Browse recent research on numerical integration, quadrature and cubature. "
+        "Search by title, author or year and explore sources and available abstracts."
+        if recent else
+        f"Search all {all_count:,} publications in the quadrature and cubature bibliography. "
+        "Find numerical integration papers by title, author or year."
+    )
     load_label = f"Load all years: {years[0]}-{years[1]}" if years else "Load all"
     navigation = (f' / {all_count:,} total publications – <a href="all.html" '
                   f'title="Uncompressed HTML page size">{load_label} ({page_size_label(full_size)})</a>' if recent
@@ -190,6 +198,7 @@ def page_parts(template, count, canonical, all_count, recent, full_size=0, years
         "{{COUNT}}":f"{count:,} recent" if recent else f"{count:,} publications",
         "{{TOTAL}}":str(count), "{{RECENT}}":' data-recent="1"' if recent else '',
         "{{BASE_URL}}":escape(canonical,quote=True),
+        "{{DESCRIPTION}}":escape(description, quote=True),
         "{{PAGE_TITLE}}":page_title, "{{NAVIGATION}}":navigation, "{{SCOPE}}":scope,
     }
     for key,value in replacements.items():
