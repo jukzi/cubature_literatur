@@ -115,9 +115,20 @@
   }
   function updateCount() {
     const n = rows.length.toLocaleString("en-US");
-    count.textContent = loading
-      ? `${visibleCount.toLocaleString("en-US")} of ${n} loaded · Loading ${expected ? expected.toLocaleString("en-US") : "more"} publications…`
-      : `${visibleCount.toLocaleString("en-US")} of ${n} publications`;
+    const visible = visibleCount.toLocaleString("en-US");
+    const total = expected.toLocaleString("en-US");
+    const criteria = state();
+    const filtered = criteria.tokens.length || criteria.lo || criteria.hi || criteria.lang;
+    const matchesText = filtered ? `${visible} ${visibleCount === 1 ? "match" : "matches"} · ` : "";
+    if (loading) {
+      count.textContent = matchesText + (expected
+        ? `${n} of ${total} publications loaded…`
+        : `${n} publications loaded…`);
+    } else if (expected && rows.length !== expected) {
+      count.textContent = matchesText + `${n} of ${total} publications loaded (incomplete). Reload to try again.`;
+    } else {
+      count.textContent = filtered ? `${visible} of ${n} publications` : `${n} publications`;
+    }
   }
   const registered = new WeakSet();
   function register(row, criteria) {

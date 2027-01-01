@@ -63,7 +63,9 @@ class BibliographyTests(unittest.TestCase):
         self.assertEqual(hp.scripts,["search.js"]);self.assertEqual(parser.scripts,["search.js"])
         self.assertLess(index.index('<script src="search.js">'),index.index('<tr id='))
         self.assertNotIn('defer',index.split('<script src="search.js">')[0])
-        self.assertTrue(any(a.get("href", "").startswith("all.html#") for a in hp.anchors))
+        self.assertFalse(any(a.get("href", "").startswith("all.html#") for a in hp.anchors))
+        self.assertIn("<td>1964<td>", index)
+        self.assertIn("<td>1980<td>", home)
         self.assertIn('https://example.org/path/all.html',(out/"sitemap.xml").read_text())
         self.assertEqual(sum("data-b" in r for r in parser.rows),1)
         for page in (parser,hp):
