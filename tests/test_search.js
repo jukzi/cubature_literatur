@@ -37,13 +37,13 @@ class Row extends Element {
   const block = "0123456789abcdef0123";
   const sourceBlock = "abcdef0123456789abcd";
   const first=new Row("xGhz2sF",{k:"orthogonal weights 10.1234/abc",d:"0"},["Gaussian quadrature","1964","Ada Example",""]);
-  const second=new Row("abC1234",{l:"ja",d:"0"},["数値積分法","1980","鈴木 一郎",""]);
+  const second=new Row("abC1234",{d:"0"},["数値積分法","1980","鈴木 一郎",""]);
   first.nextElementSibling=second;
-  const table=new Element("table");table.dataset.langDefault="en";table.dataset.details=block;table.tHead={rows:[new Element("tr")]};
+  const table=new Element("table");table.dataset.details=block;table.tHead={rows:[new Element("tr")]};
   for (const label of ["Title","Year","Authors","Details"]) table.tHead.rows[0].append(new Element("th",label));
   const tbody=new Element("tbody");tbody.append(first);tbody.append(second);table.tBodies=[tbody];
   table.querySelectorAll = selector => selector.includes("data-b") ? [first] : [first,second];
-  const fields={};for(const id of ["q","from","to","lang"])fields[id]=Object.assign(new Element("input"),{id,value:""});
+  const fields={};for(const id of ["q","from","to"])fields[id]=Object.assign(new Element("input"),{id,value:""});
   fields.count=new Element("p");fields.filters=new Element("form");fields.filters.hidden=true;
   const document={querySelector:s=>s==="#publications"?table:fields.filters,getElementById:id=>fields[id],createElement:tag=>tag==="tr"?new Row("",{},[]):new Element(tag),createTextNode:text=>new Element("text",text),createDocumentFragment:()=>new Element("fragment")};
   let requests=0;
@@ -78,18 +78,17 @@ class Row extends Element {
   assert.equal(table.tHead.rows[0].children[1].attributes["aria-sort"],"descending");
   yearSort.events.click();assert.deepEqual(tbody.children.map(c=>c.id),[first.id,detail.id,second.id]);
   assert.equal(table.tHead.rows[0].children[1].attributes["aria-sort"],"ascending");
-  fields.lang.value="en";fields.filters.events.input();assert.equal(first.hidden,false);assert.equal(second.hidden,true);assert.equal(detail.hidden,false);
-  fields.lang.value="ja";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(detail.hidden,true);assert.equal(second.hidden,false);
+  fields.q.value="Gaussian";fields.filters.events.input();assert.equal(first.hidden,false);assert.equal(second.hidden,true);assert.equal(detail.hidden,false);
+  fields.q.value="鈴木";fields.filters.events.input();assert.equal(first.hidden,true);assert.equal(detail.hidden,true);assert.equal(second.hidden,false);
   // Simulate the parser streaming rows one at a time, including a partial
   // row at a network chunk boundary and an early user search.
   for (const expected of [3,4]) {
     const streamingTable=new Element("table");
-    streamingTable.dataset.langDefault="en";
     streamingTable.tHead={rows:[new Element("tr")]};
     for(const label of ["Title","Year","Authors","Details"]) streamingTable.tHead.rows[0].append(new Element("th",label));
     const streamBody=new Element("tbody");streamingTable.tBodies=[streamBody];
     streamingTable.querySelectorAll=()=>streamBody.children.filter(r=>r.tag==="tr");
-    const f={};for(const id of ["q","from","to","lang"])f[id]=Object.assign(new Element("input"),{id,value:""});
+    const f={};for(const id of ["q","from","to"])f[id]=Object.assign(new Element("input"),{id,value:""});
     f.count=new Element("p");f.count.dataset.total=String(expected);f.filters=new Element("form");f.filters.hidden=true;
     let callback, complete;
     const doc={readyState:"loading",querySelector:s=>s==="#publications"?streamingTable:f.filters,getElementById:id=>f[id],
@@ -109,14 +108,13 @@ class Row extends Element {
     assert.equal(streamingTable.tHead.rows[0].children[1].children[0].disabled,true);
     for(const value of ["Bob","DOI"])b.cells.push(new Element("td",value));
     const c=add("CCC1234",["Cubature quadrature","2025","Charlie","DOI"]);
-    c.dataset.l="";
     assert.equal(b.hidden,true);assert.equal(f.count.textContent,`1 match · 2 of ${expected} publications loaded…`);
     complete();
     assert.equal(c.hidden,false);assert.equal(f.count.textContent,expected === 3 ? "2 of 3 publications" : "2 matches · 3 of 4 publications loaded (incomplete). Reload to try again.");
     const sort=streamingTable.tHead.rows[0].children[1].children[0];assert.equal(sort.disabled,false);sort.events.click();
     assert.deepEqual(streamBody.children.map(r=>r.id),["CCC1234","BBB1234","AAA1234"]);
-    f.lang.value="en";f.filters.events.input();assert.equal(a.hidden,false);assert.equal(c.hidden,true);
-    f.lang.value="unknown";f.filters.events.input();assert.equal(a.hidden,true);assert.equal(c.hidden,false);
+    f.q.value="Gaussian";f.filters.events.input();assert.equal(a.hidden,false);assert.equal(c.hidden,true);
+    f.q.value="Cubature";f.filters.events.input();assert.equal(a.hidden,true);assert.equal(c.hidden,false);
   }
   console.log("DOM contract: multilingual, visible-field/year filtering, excluding hidden metadata, single Details button, lazy/cache combined details, literal text, visibility OK");
 })().catch(err=>{console.error(err);process.exitCode=1;});
