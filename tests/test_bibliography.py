@@ -194,6 +194,36 @@ class BibliographyTests(unittest.TestCase):
         self.assertIn("data-l=ja", render_row(dict(id="abc1234", t="English title", l=["ja"]), None))
         self.assertIn('data-l="en ja"', render_row(dict(id="abc1234", t="English title", l=["en","ja"]), None))
 
+    def test_evidence_backed_display_aliases_and_literal_quotes(self):
+        rows = [self.row(), dict(title="Same paper", authors="A. Example", year="1964", source_ids="crossref:xyz", doi="10.1234/def")]
+        self.import_rows(rows)
+        first, second = list(publications(self.data))
+        alias = dict(alias=second["id"], canonical=first["id"], reason="Same verified publication", evidence="https://example.org/publisher")
+        (self.data/"duplicate_aliases.jsonl").write_text(compact(alias)+"\n")
+        out = self.root/"dist"
+        self.assertEqual(validate(self.data),(2,0))
+        build(self.data,out,"https://example.org/path/")
+        page = (out/"all.html").read_text()
+        self.assertIn(f'<span id={second["id"]}></span>',page)
+        parser = TableParser()
+        parser.feed(page)
+        self.assertEqual(len(parser.rows),1)
+        links = [link[0] for p in (out/"sources").glob("*.json") for entry in json.loads(p.read_text()).values() for link in entry.get("u",[])]
+        self.assertIn("https://doi.org/10.1234/abc",links)
+        self.assertIn("https://doi.org/10.1234/def",links)
+        self.assertEqual(len(list(publications(self.data))),2)
+        text = render_row(dict(id="abc1234", t="L'ère & \"critique\"", o="<tag>", a=["O'Neill"]),None)
+        self.assertIn("L'ère &amp; \"critique\"",text)
+        self.assertIn("O'Neill",text)
+        self.assertIn("&lt;tag&gt;",text)
+
+    def test_document_template_rejected_but_inline_math_allowed(self):
+        row = dict(id="abc1234", t=r"Generalizing CAS elements in C1\documentclass[12pt]{minimal} \begin{document}C^1", tr="source")
+        with self.assertRaisesRegex(ValueError, "full LaTeX document template"):
+            validate_pub(row)
+        row["t"] = r"Generalizing CAS elements in \(C^1\)-continuous discretizations"
+        self.assertEqual(validate_pub(row),row)
+
     def test_insecure_links_rejected(self):
         for url in ("javascript:alert(1)","https://user:pass@example.org/","https://example.org/\nabc"):
             with self.assertRaises(ValueError):validate_pub(dict(id="abc1234",o="Title",u=[url]))
