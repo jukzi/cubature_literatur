@@ -31,10 +31,8 @@ MAX_BATCH = 30
 MAX_BATCH_BYTES = 16_000
 MAX_TITLE_CHARS = 1_500
 MAX_RESPONSE_BYTES = 1_000_000
-DEFAULT_LIMIT = 500
-MAX_LIMIT = 1_000
 DEFAULT_SECONDS = 180
-MAX_SECONDS = 300
+MAX_SECONDS = 600
 # A monthly metadata query may omit source language. Let the API detect it
 # rather than inventing a language based on Latin spelling or Han alone.
 LANGUAGE = re.compile(r"[a-z]{2,3}(?:-[a-zA-Z]{2,4})?\Z")
@@ -200,10 +198,10 @@ def batches(candidates):
             yield language, current
 
 
-def run(data, key="", *, limit=DEFAULT_LIMIT, seconds=DEFAULT_SECONDS,
+def run(data, key="", *, limit=None, seconds=DEFAULT_SECONDS,
         transport=translate_batch, clock=time.monotonic):
     data = Path(data)
-    if not 0 <= limit <= MAX_LIMIT or not 1 <= seconds <= MAX_SECONDS:
+    if (limit is not None and limit < 0) or not 1 <= seconds <= MAX_SECONDS:
         raise ValueError("invalid title translation limits")
     rows = list(publications(data))
     summary = Counter(missing=sum(not r.get("t") for r in rows))
@@ -227,7 +225,7 @@ def run(data, key="", *, limit=DEFAULT_LIMIT, seconds=DEFAULT_SECONDS,
             summary["source_english"] += 1
         else:
             candidates.append(row)
-        if len(candidates) + len(updates) >= limit:
+        if limit is not None and len(candidates) + len(updates) >= limit:
             break
 
     summary["eligible_selected"] = len(candidates) + len(updates)
@@ -298,12 +296,12 @@ def run(data, key="", *, limit=DEFAULT_LIMIT, seconds=DEFAULT_SECONDS,
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT / "data")
-    parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
+    parser.add_argument("--limit", type=int, help="Optional maximum titles; by default attempt all eligible titles until the time budget")
     parser.add_argument("--seconds", type=int, default=DEFAULT_SECONDS)
     parser.add_argument("--summary", type=Path, required=True)
     args = parser.parse_args()
-    if not 0 <= args.limit <= MAX_LIMIT or not 1 <= args.seconds <= MAX_SECONDS:
-        parser.error("limit must be 0–1000; seconds must be 1–300")
+    if (args.limit is not None and args.limit < 0) or not 1 <= args.seconds <= MAX_SECONDS:
+        parser.error("limit must be nonnegative; seconds must be 1–600")
     # This variable is exposed by the schedule/manual-main translation step
     # only. Never echo the key or provider response.
     summary = run(args.data, os.environ.get(SECRET, ""), limit=args.limit,

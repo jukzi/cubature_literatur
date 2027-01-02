@@ -161,6 +161,17 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(self.rows(), before)
         transport.assert_not_called()
 
+    def test_default_attempts_more_than_500_titles(self):
+        before = self.fixture([{"id": f"row{i}", "o": f"Formule de quadrature {i}", "l": ["fr"]}
+                               for i in range(505)])
+        transport = Mock(side_effect=lambda titles, *_: [[t.replace("Formule de quadrature", "Quadrature formula")
+                                                         for t in titles]])
+        result = tr.run(self.data, TEST_KEY, transport=transport, clock=lambda: 0)
+        self.assertEqual(result["eligible_selected"], len(before))
+        self.assertEqual(result["enriched"], len(before))
+        self.assertEqual(result["remaining"], 0)
+        self.assertTrue(all(len(call.args[0]) <= tr.MAX_BATCH for call in transport.call_args_list))
+
     def test_batch_size_and_utf8_limit(self):
         candidates = [{"id": str(i), "o": "数値積分法" * 100} for i in range(60)]
         groups = list(tr.batches(candidates))

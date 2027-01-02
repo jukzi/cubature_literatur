@@ -23,9 +23,10 @@ on:
         type: number
         default: 10
       translation_limit:
-        description: 'Max pending titles to enrich (0–1000; 0 disables)'
-        type: number
-        default: 500
+        description: 'Optional max pending titles (blank: all until the time budget; 0 disables)'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -105,7 +106,9 @@ jobs:
           TRANSLATION_LIMIT: ${{ inputs.translation_limit }}
         run: |
           set -euo pipefail
-          python tools/translate_titles.py --limit "${TRANSLATION_LIMIT:-500}" --summary "$RUNNER_TEMP/title-translation-summary.json"
+          args=(--summary "$RUNNER_TEMP/title-translation-summary.json")
+          if [ -n "$TRANSLATION_LIMIT" ]; then args+=(--limit "$TRANSLATION_LIMIT"); fi
+          python tools/translate_titles.py "${args[@]}"
           {
             echo '### Missing English titles (UTC)'
             echo 'Only original title text is sent; failures remain pending for a future run.'
