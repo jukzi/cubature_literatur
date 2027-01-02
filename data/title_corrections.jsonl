@@ -31,3 +31,9 @@
 {"id":"zp1h3WB","source":"https://api.crossref.org/works/10.1007/s11242-015-0575-9","reason":"Remove corrupted formula-as-full-LaTeX document template. Alternate title fragment is an ingestion artefact, not a title variant."}
 {"id":"iQSeSSy","source":"https://api.crossref.org/works/10.1007/s00366-025-02105-3","reason":"Remove corrupted formula-as-full-LaTeX document template. Alternate title fragment is an ingestion artefact, not a title variant."}
 {"id":"OVg58EH","source":"https://zbmath.org/3591295","reason":"Remove publisher, date and Atlas commentary from the book title. Original citation retained in Atlas audit."}
+{"id":"JOVCUno","source":"https://api.crossref.org/works/10.7210/jrsj.42.40","reason":"Exact primary title recovered; previous ingestion placeholder was '[title in Japanese]'."}
+{"id":"ERHMIw9","source":"https://api.crossref.org/works/10.7210/jrsj.43.60","reason":"Exact primary title recovered; previous ingestion placeholder was 'Only Japanese'."}
+{"id":"ObrmPsS","source":"https://api.crossref.org/works/10.5100/jje.60.2d3-3","reason":"Exact primary title recovered; previous ingestion placeholder was '2D3-3'."}
+{"id":"7mR1MOd","source":"https://api.crossref.org/works/10.7600/jspfsm.74.36_2","reason":"Exact primary title recovered; previous ingestion placeholder was 'Symposium3-1'."}
+{"id":"6xQlMo9","source":"https://api.crossref.org/works/10.1016/S0377-0427(02)00656-8","reason":"Exact primary title recovered; previous ingestion placeholder was 'PII: S0377-0427(02)00656-8'."}
+{"id":"LAtkCYR","source":"https://api.crossref.org/works/10.3847/1538-4357/aa671d","reason":"Exact primary title recovered; previous ingestion placeholder was 'IOPP_ApJ_aa671d 1..11'."}
