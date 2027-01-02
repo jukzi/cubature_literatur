@@ -22,6 +22,10 @@ on:
         description: 'Max pages per query (1–25); narrow date range to resume partial queries'
         type: number
         default: 10
+      translation_limit:
+        description: 'Max pending titles to enrich (0–1000; 0 disables)'
+        type: number
+        default: 500
 
 permissions:
   contents: write
@@ -94,6 +98,21 @@ jobs:
               echo '</pre>'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Enrich missing English titles (optional)
+        if: steps.pending.outputs.pending == 'false' && github.ref == 'refs/heads/main'
+        env:
+          GOOGLE_BROWSER_TRANSLATION_API_KEY: ${{ secrets.GOOGLE_BROWSER_TRANSLATION_API_KEY }}
+          TRANSLATION_LIMIT: ${{ inputs.translation_limit }}
+        run: |
+          set -euo pipefail
+          python tools/translate_titles.py --limit "${TRANSLATION_LIMIT:-500}" --summary "$RUNNER_TEMP/title-translation-summary.json"
+          {
+            echo '### Missing English titles (UTC)'
+            echo 'Only original title text is sent; failures remain pending for a future run.'
+            echo '<pre>'
+            cat "$RUNNER_TEMP/title-translation-summary.json"
+            echo '</pre>'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Check for actual publication changes
         if: steps.pending.outputs.pending == 'false'
         id: delta
@@ -132,7 +151,7 @@ jobs:
           git switch -c "$branch"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Discover bibliography metadata from public APIs"
+          git commit -m "Discover bibliography metadata and enrich missing English titles"
           read_auth=$(printf 'x-access-token:%s' "$READ_TOKEN" | base64 -w0)
           echo "::add-mask::$read_auth"
           latest=$(git -c "http.extraHeader=AUTHORIZATION: basic $read_auth" ls-remote origin refs/heads/main | cut -f1)
@@ -142,7 +161,7 @@ jobs:
           fi
           git -c "http.extraHeader=AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$branch"
           cat > "$RUNNER_TEMP/discovery-pr.md" <<'EOF'
-          Automated discovery from public bibliographic APIs. This is a review candidate, not an exhaustive bibliography or relevance assessment. Metadata only; no abstracts or new translations. Query dates, page counts, retrieved totals and failures are recorded in the search audit. The corpus validator, Python and browser unit tests, and static build passed locally in the Action. No direct main push or merge.
+          Automated discovery from public bibliographic APIs. This is a review candidate, not an exhaustive bibliography or relevance assessment. Metadata and optional title translations only; no abstracts or article text. Missing titles with failed or unavailable translation remain pending. Query dates, page counts, retrieved totals and failures are recorded in the search audit. The corpus validator, Python and browser unit tests, and static build passed locally in the Action. No direct main push or merge.
 
           If GitHub asks to approve PR workflows, a maintainer must do so. Review candidate relevance and uncertain editions before merging.
           EOF
