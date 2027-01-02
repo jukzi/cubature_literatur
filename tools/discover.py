@@ -240,8 +240,12 @@ class Result:
 
 
 def crossref(term, start, end, cap, fetch=get):
-    params = {"query.title": term, "filter": f"from-created-date:{start}T00:00:00,until-created-date:{end}T23:59:59",
-              "rows": PAGE, "select": "DOI,title,author,published,issued,published-print,published-online,language,container-title,type"}
+    # Crossref date filters are inclusive: a date-only range covers both
+    # entire boundary days. The /works select list does not support language
+    # (HTTP 400 select-not-available). Missing language remains unknown.
+    # https://www.crossref.org/documentation/retrieve-metadata/rest-api/rest-api-filters/
+    params = {"query.title": term, "filter": f"from-created-date:{start.isoformat()},until-created-date:{end.isoformat()}",
+              "rows": PAGE, "select": "DOI,title,author,published,issued,published-print,published-online,container-title,type"}
     r = Result("crossref", endpoint("api.crossref.org", "/works", **params))
     cursor = "*"
     try:
@@ -427,3 +431,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
