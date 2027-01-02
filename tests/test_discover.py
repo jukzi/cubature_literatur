@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import sys
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
@@ -48,7 +49,14 @@ class DiscoveryTests(unittest.TestCase):
     def test_crossref_follows_every_cursor_and_filters_title(self):
         requests = []
         def fetch(url):
-            cursor = parse_qs(urlsplit(url).query)["cursor"][0]
+            params = parse_qs(urlsplit(url).query)
+            cursor = params["cursor"][0]
+            self.assertEqual(params["filter"], ["from-created-date:2026-09-01,until-created-date:2026-09-02"])
+            self.assertEqual(params["query.title"], ["quadrature formula"])
+            self.assertEqual(params["rows"], ["2"])
+            self.assertEqual(set(params["select"][0].split(",")),
+                             {"DOI", "title", "author", "published", "issued",
+                              "published-print", "published-online", "container-title", "type"})
             requests.append(cursor)
             items = [cross_item(1), cross_item(2, "Unrelated astrophysics")] if cursor == "*" else [cross_item(3)]
             return payload({"message": {"total-results": 3, "items": items, "next-cursor": "next"}})
@@ -59,6 +67,29 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(result.audit()["accepted"], 2)
         self.assertEqual(result.audit()["title_filtered"], 1)
         self.assertNotIn("abstract", result.entries[0])
+
+    def test_crossref_single_day_inclusive_and_missing_language(self):
+        def fetch(url):
+            params = parse_qs(urlsplit(url).query)
+            self.assertEqual(params["filter"], ["from-created-date:2026-09-01,until-created-date:2026-09-01"])
+            item = cross_item(1)
+            item.pop("language")
+            return payload({"message": {"total-results": 1, "items": [item]}})
+        result = discover.crossref("cubature", START, START, 2, fetch)
+        self.assertEqual(result.audit()["status"], "complete")
+        self.assertEqual(result.audit()["retrieved"], 1)
+        self.assertNotIn("language", result.entries[0])
+
+    def test_crossref_http_400_is_partial(self):
+        def fetch(url):
+            raise HTTPError(url, 400, "validation-failure", None, None)
+        result = discover.crossref("cubature", START, END, 2, fetch)
+        audit = result.audit()
+        self.assertEqual(audit["status"], "partial")
+        self.assertEqual(audit["retrieved"], 0)
+        self.assertEqual(audit["pages"], 0)
+        self.assertNotIn("expected", audit)
+        self.assertEqual(audit["error"], "provider error: HTTP 400")
 
     @patch.object(discover, "PAGE", 2)
     def test_partial_when_page_cap_or_repeated_page(self):
@@ -133,3 +164,4 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(validate(data), (1, 0))
             self.assertEqual({r["query"] for r in records(data / "search_audit.jsonl")}, {"old", "first"})
             self.assertEqual(list(records(summary))[0]["retrieved"], 1)
+
